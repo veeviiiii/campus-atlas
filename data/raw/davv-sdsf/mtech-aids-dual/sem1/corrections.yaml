@@ -109,6 +109,18 @@ corrections:
     why: "the photo prints tan α (alpha), the pack reads it as tan a; a is already another constant in the same line"
     status: confirmed
 
+  # Mathematics-I End Sem 2022-23 (page 6), Q.3 (A). Found on the live site, 2026-12-03: the question
+  # showed as raw maths code, because KaTeX cannot draw a bare & outside a table of equations.
+  - page: "mtech-aids-dual-sem1_2022-23_end.pdf#p6"
+    match: 'If $u = \log(x^3 + y^3 + z^3 - 3xyz)$ prove that'
+    set:
+      text: |-
+        If $u = \log(x^3 + y^3 + z^3 - 3xyz)$ prove that
+        $$\left(\frac{\partial}{\partial x} + \frac{\partial}{\partial y} + \frac{\partial}{\partial z}\right)^2 u = \frac{-9}{(x+y+z)^2} \quad \&$$
+        $$\frac{\partial^2 u}{\partial x^2} + \frac{\partial^2 u}{\partial y^2} + \frac{\partial^2 u}{\partial z^2} = \frac{3}{(x + y + z)^2}$$
+    why: "the photo prints two equations on two lines, the first ending in '&' (and); the pack has them as one equation with a bare &, which the maths renderer cannot draw"
+    status: proposed
+
   # Introduction to Computer Science End Sem 2022-23 (page 7): Section C prints how each 5 marks is split
   - page: "mtech-aids-dual-sem1_2022-23_end.pdf#p7"
     match: "Write a program in cpp to find the minimum and maximum element in an array"
