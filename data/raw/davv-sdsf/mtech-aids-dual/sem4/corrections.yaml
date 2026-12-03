@@ -43,13 +43,13 @@ corrections:
     set:
       text: 'Prove that In SRSWOR, the variance of the sample mean is given by $V(\bar{y}_n) = \left( \frac{1}{n} - \frac{1}{N} \right) S^2$'
     why: "the formula in the pack is broken markup; the photo prints V(y-bar n) = (1/n - 1/N) S squared"
-    status: proposed
+    status: confirmed
 
   # Optimization Algorithms First Test 2024-25 (page 3): the marks are printed at the right edge,
   # (5), (5) and (10), partly under handwriting. The pack has none.
-  - {page: "mtech-aids-dual-sem4_2024-25_mst1.pdf#p3", match: "A firm manufacture produces three products A, B and C", set: {marks: 5}, why: "the photo prints (5) at the end of Q.1", status: proposed}
-  - {page: "mtech-aids-dual-sem4_2024-25_mst1.pdf#p3", match: "Solve graphically", set: {marks: 5}, why: "the photo prints (5) beside Q.2, under the handwriting", status: proposed}
-  - {page: "mtech-aids-dual-sem4_2024-25_mst1.pdf#p3", match: "Solve the following LPP by using Simplex Method", set: {marks: 10}, why: "the photo prints (10) beside Q.3", status: proposed}
+  - {page: "mtech-aids-dual-sem4_2024-25_mst1.pdf#p3", match: "A firm manufacture produces three products A, B and C", set: {marks: 5}, why: "the photo prints (5) at the end of Q.1", status: confirmed}
+  - {page: "mtech-aids-dual-sem4_2024-25_mst1.pdf#p3", match: "Solve graphically", set: {marks: 5}, why: "the photo prints (5) beside Q.2, under the handwriting", status: confirmed}
+  - {page: "mtech-aids-dual-sem4_2024-25_mst1.pdf#p3", match: "Solve the following LPP by using Simplex Method", set: {marks: 10}, why: "the photo prints (10) beside Q.3", status: confirmed}
 
   # Sampling Theory End Sem 2024-25: Q.4 is "Attempt any one, 15 x 1 = 15"; its part a is on page 5
   # (15 marks in the pack), its part b alone on page 6 (no marks in the pack).
@@ -57,6 +57,6 @@ corrections:
     match: "Describe the procedure of stratified random sampling"
     set: {marks: 15}
     why: "part b of Q.4 (page 5: Attempt any one, 15 x 1 = 15), the alternative to part a, which has its 15 marks"
-    status: proposed
+    status: confirmed
 
 missed: []

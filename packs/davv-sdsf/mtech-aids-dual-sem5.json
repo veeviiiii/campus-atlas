@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.1",
+  "schema_version": "1.2",
   "college": {
     "id": "davv-sdsf",
     "name": "School of Data Science & Forecasting, DAVV",
@@ -2724,7 +2724,7 @@
                 {
                   "id": "statistical-inference-end-q11",
                   "exam": "end",
-                  "text": "What is statistical inference? The following figures show the distribution of digits in numbers chosen at random from a telephone directory:\n\n| Digits: | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 |\n|---|---|---|---|---|---|---|---|---|---|---|\n| Frequency: | 1026 | 1107 | 997 | 966 | 1075 | 933 | 1107 | 972 | 964 | 853 |\n\nTest at 5% level whether digits may be taken to occur equally frequently in the directory. The table value of test statistic for 9df is 16.916.",
+                  "text": "What is statistical inference? The following figures show the distribution of digits in numbers chosen at random from a telephone directory: Test at 5% level whether digits may be taken to occur equally frequently in the directory. The table value of test statistic for 9df is 16.916.",
                   "marks": 10.0,
                   "has_table": true,
                   "table_markdown": "| Digits: | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 |\n|---|---|---|---|---|---|---|---|---|---|---|\n| Frequency: | 1026 | 1107 | 997 | 966 | 1075 | 933 | 1107 | 972 | 964 | 853 |",
@@ -2732,12 +2732,13 @@
                   "is_or_choice": false,
                   "page_ref": "mtech-aids-dual-sem5_2025-26_end.pdf#p2",
                   "repeat_of": [],
-                  "confidence": 0.8
+                  "confidence": 0.8,
+                  "corrected": true
                 },
                 {
                   "id": "statistical-inference-end-q12",
                   "exam": "end",
-                  "text": "What is point estimation? Following results were obtained from two samples each drawn from two different populations A and B:\n\n| Population: | A | B |\n|---|---|---|\n| Sample: | I | II |\n| Sample size: | 16 | 9 |\n| Sample S.D.: | 3 | 2 |\n\nTest the hypothesis that variance of brand A is more than brand B at level of 0.05. The value of test statistic is 3.22.",
+                  "text": "What is point estimation? Following results were obtained from two samples each drawn from two different populations A and B: Test the hypothesis that variance of brand A is more than brand B at level of 0.05. The value of test statistic is 3.22.",
                   "marks": 10.0,
                   "has_table": true,
                   "table_markdown": "| Population: | A | B |\n|---|---|---|\n| Sample: | I | II |\n| Sample size: | 16 | 9 |\n| Sample S.D.: | 3 | 2 |",
@@ -2745,7 +2746,8 @@
                   "is_or_choice": false,
                   "page_ref": "mtech-aids-dual-sem5_2025-26_end.pdf#p2",
                   "repeat_of": [],
-                  "confidence": 0.8
+                  "confidence": 0.8,
+                  "corrected": true
                 },
                 {
                   "id": "statistical-inference-end-q5",
@@ -2836,6 +2838,87 @@
           "blind_spot": false,
           "topics": [
             {
+              "id": "java-programming-u1-t2",
+              "name": "Tokens and Data Types",
+              "exams_count": 3,
+              "is_repeat": true,
+              "total_marks": 17,
+              "questions": [
+                {
+                  "id": "java-programming-mst1-2024-25-q3",
+                  "exam": "mst1-2024-25",
+                  "text": "What do you mean by token? Write and briefly discuss all categories of tokens",
+                  "marks": 5.0,
+                  "has_table": false,
+                  "table_markdown": null,
+                  "sub_parts": [],
+                  "is_or_choice": false,
+                  "page_ref": "mtech-aids-dual-sem5_2024-25_mst1.pdf#p1",
+                  "repeat_of": [],
+                  "confidence": 0.9
+                },
+                {
+                  "id": "java-programming-end-2024-25-q1",
+                  "exam": "end-2024-25",
+                  "text": "What is Token? Explain each category of tokens in brief.",
+                  "marks": 5.0,
+                  "has_table": false,
+                  "table_markdown": null,
+                  "sub_parts": [],
+                  "is_or_choice": false,
+                  "page_ref": "mtech-aids-dual-sem5_2024-25_end.pdf#p5",
+                  "repeat_of": [
+                    {
+                      "id": "java-programming-mst1-2024-25-q3",
+                      "type": "near",
+                      "similarity": 0.919
+                    }
+                  ],
+                  "confidence": 0.9
+                },
+                {
+                  "id": "java-programming-end-q4",
+                  "exam": "end",
+                  "text": "Define wrapper classes.",
+                  "marks": 2.0,
+                  "has_table": false,
+                  "table_markdown": null,
+                  "sub_parts": [],
+                  "is_or_choice": false,
+                  "page_ref": "mtech-aids-dual-sem5_2025-26_end.pdf#p5",
+                  "repeat_of": [],
+                  "confidence": 0.9,
+                  "corrected": true
+                },
+                {
+                  "id": "java-programming-end-q9",
+                  "exam": "end",
+                  "text": "What are tokens in java. Explain its types also",
+                  "marks": 5.0,
+                  "has_table": false,
+                  "table_markdown": null,
+                  "sub_parts": [],
+                  "is_or_choice": false,
+                  "page_ref": "mtech-aids-dual-sem5_2025-26_end.pdf#p5",
+                  "repeat_of": [
+                    {
+                      "id": "java-programming-mst1-2024-25-q3",
+                      "type": "near",
+                      "similarity": 0.73
+                    },
+                    {
+                      "id": "java-programming-end-2024-25-q1",
+                      "type": "near",
+                      "similarity": 0.808
+                    }
+                  ],
+                  "confidence": 0.9,
+                  "corrected": true
+                }
+              ],
+              "quiz": []
+            },
+            {
               "id": "java-programming-u1-t1",
               "name": "JVM Architecture Components",
               "exams_count": 3,
@@ -2902,90 +2985,11 @@
               "quiz": []
             },
             {
-              "id": "java-programming-u1-t2",
-              "name": "Tokens and Data Types",
-              "exams_count": 3,
-              "is_repeat": true,
-              "total_marks": 10,
-              "questions": [
-                {
-                  "id": "java-programming-mst1-2024-25-q3",
-                  "exam": "mst1-2024-25",
-                  "text": "What do you mean by token? Write and briefly discuss all categories of tokens",
-                  "marks": 5.0,
-                  "has_table": false,
-                  "table_markdown": null,
-                  "sub_parts": [],
-                  "is_or_choice": false,
-                  "page_ref": "mtech-aids-dual-sem5_2024-25_mst1.pdf#p1",
-                  "repeat_of": [],
-                  "confidence": 0.9
-                },
-                {
-                  "id": "java-programming-end-2024-25-q1",
-                  "exam": "end-2024-25",
-                  "text": "What is Token? Explain each category of tokens in brief.",
-                  "marks": 5.0,
-                  "has_table": false,
-                  "table_markdown": null,
-                  "sub_parts": [],
-                  "is_or_choice": false,
-                  "page_ref": "mtech-aids-dual-sem5_2024-25_end.pdf#p5",
-                  "repeat_of": [
-                    {
-                      "id": "java-programming-mst1-2024-25-q3",
-                      "type": "near",
-                      "similarity": 0.919
-                    }
-                  ],
-                  "confidence": 0.9
-                },
-                {
-                  "id": "java-programming-end-q4",
-                  "exam": "end",
-                  "text": "Define wrapper classes.",
-                  "marks": null,
-                  "has_table": false,
-                  "table_markdown": null,
-                  "sub_parts": [],
-                  "is_or_choice": false,
-                  "page_ref": "mtech-aids-dual-sem5_2025-26_end.pdf#p5",
-                  "repeat_of": [],
-                  "confidence": 0.9
-                },
-                {
-                  "id": "java-programming-end-q9",
-                  "exam": "end",
-                  "text": "What are tokens in java. Explain its types also",
-                  "marks": null,
-                  "has_table": false,
-                  "table_markdown": null,
-                  "sub_parts": [],
-                  "is_or_choice": false,
-                  "page_ref": "mtech-aids-dual-sem5_2025-26_end.pdf#p5",
-                  "repeat_of": [
-                    {
-                      "id": "java-programming-mst1-2024-25-q3",
-                      "type": "near",
-                      "similarity": 0.73
-                    },
-                    {
-                      "id": "java-programming-end-2024-25-q1",
-                      "type": "near",
-                      "similarity": 0.808
-                    }
-                  ],
-                  "confidence": 0.9
-                }
-              ],
-              "quiz": []
-            },
-            {
               "id": "java-programming-u1-t3",
               "name": "Input and Command Line",
               "exams_count": 3,
               "is_repeat": true,
-              "total_marks": 10,
+              "total_marks": 12,
               "questions": [
                 {
                   "id": "java-programming-mst1-2024-25-q2",
@@ -3017,14 +3021,15 @@
                   "id": "java-programming-end-q5",
                   "exam": "end",
                   "text": "Explain System.out.println().",
-                  "marks": null,
+                  "marks": 2.0,
                   "has_table": false,
                   "table_markdown": null,
                   "sub_parts": [],
                   "is_or_choice": false,
                   "page_ref": "mtech-aids-dual-sem5_2025-26_end.pdf#p5",
                   "repeat_of": [],
-                  "confidence": 0.9
+                  "confidence": 0.9,
+                  "corrected": true
                 }
               ],
               "quiz": []
@@ -3163,7 +3168,7 @@
               "name": "Classes and Keywords",
               "exams_count": 4,
               "is_repeat": true,
-              "total_marks": 15,
+              "total_marks": 17,
               "questions": [
                 {
                   "id": "java-programming-mst2-2024-25-q2",
@@ -3226,7 +3231,7 @@
                   "id": "java-programming-end-q3",
                   "exam": "end",
                   "text": "Explain use of this and super keyword.",
-                  "marks": null,
+                  "marks": 2.0,
                   "has_table": false,
                   "table_markdown": null,
                   "sub_parts": [],
@@ -3239,7 +3244,8 @@
                       "similarity": 0.815
                     }
                   ],
-                  "confidence": 0.9
+                  "confidence": 0.9,
+                  "corrected": true
                 }
               ],
               "quiz": []
@@ -3394,7 +3400,7 @@
               "name": "String Manipulation Techniques",
               "exams_count": 3,
               "is_repeat": true,
-              "total_marks": 15,
+              "total_marks": 20,
               "questions": [
                 {
                   "id": "java-programming-mst2-2024-25-q3",
@@ -3438,8 +3444,8 @@
                 {
                   "id": "java-programming-end-q8",
                   "exam": "end",
-                  "text": "Write a method to change each odd place of the given string with its next 3rd character in the sequence of alphabets. (e.g. original string-Progaming/converted String is - Srrguapiqq)",
-                  "marks": null,
+                  "text": "Write a method to change each odd place of the given string with its next 3rd character in the sequence of alphabets. (e.g. original string-Programing/converted String is - Srrguapiqg)",
+                  "marks": 5.0,
                   "has_table": false,
                   "table_markdown": null,
                   "sub_parts": [],
@@ -3452,7 +3458,8 @@
                       "similarity": 0.903
                     }
                   ],
-                  "confidence": 0.9
+                  "confidence": 0.9,
+                  "corrected": true
                 }
               ],
               "quiz": []
@@ -3549,12 +3556,12 @@
               "name": "Exception Handling Mechanisms",
               "exams_count": 3,
               "is_repeat": true,
-              "total_marks": 10,
+              "total_marks": 17,
               "questions": [
                 {
                   "id": "java-programming-end-2024-25-q7",
                   "exam": "end-2024-25",
-                  "text": "What is Exception? Explain different keywords used for exception handling. Discuss checked and unchecked excention.",
+                  "text": "What is Exception? Explain different keywords used for exception handling. Discuss checked and unchecked exception.",
                   "marks": 10.0,
                   "has_table": false,
                   "table_markdown": null,
@@ -3562,7 +3569,8 @@
                   "is_or_choice": false,
                   "page_ref": "mtech-aids-dual-sem5_2024-25_end.pdf#p5",
                   "repeat_of": [],
-                  "confidence": 0.9
+                  "confidence": 0.9,
+                  "corrected": true
                 },
                 {
                   "id": "java-programming-mst2-q1",
@@ -3600,20 +3608,21 @@
                   "id": "java-programming-end-q1",
                   "exam": "end",
                   "text": "Define finally and finalize?",
-                  "marks": null,
+                  "marks": 2.0,
                   "has_table": false,
                   "table_markdown": null,
                   "sub_parts": [],
                   "is_or_choice": false,
                   "page_ref": "mtech-aids-dual-sem5_2025-26_end.pdf#p5",
                   "repeat_of": [],
-                  "confidence": 0.9
+                  "confidence": 0.9,
+                  "corrected": true
                 },
                 {
                   "id": "java-programming-end-q6",
                   "exam": "end",
                   "text": "Explain checked exception with example.",
-                  "marks": null,
+                  "marks": 5.0,
                   "has_table": false,
                   "table_markdown": null,
                   "sub_parts": [],
@@ -3626,7 +3635,8 @@
                       "similarity": 0.718
                     }
                   ],
-                  "confidence": 0.9
+                  "confidence": 0.9,
+                  "corrected": true
                 }
               ],
               "quiz": []
@@ -3636,33 +3646,35 @@
               "name": "Multithreading Concepts",
               "exams_count": 1,
               "is_repeat": false,
-              "total_marks": 0,
+              "total_marks": 7,
               "questions": [
                 {
                   "id": "java-programming-end-q2",
                   "exam": "end",
                   "text": "Define thread.",
-                  "marks": null,
+                  "marks": 2.0,
                   "has_table": false,
                   "table_markdown": null,
                   "sub_parts": [],
                   "is_or_choice": false,
                   "page_ref": "mtech-aids-dual-sem5_2025-26_end.pdf#p5",
                   "repeat_of": [],
-                  "confidence": 0.9
+                  "confidence": 0.9,
+                  "corrected": true
                 },
                 {
                   "id": "java-programming-end-q7",
                   "exam": "end",
                   "text": "Explain thread life cycle.",
-                  "marks": null,
+                  "marks": 5.0,
                   "has_table": false,
                   "table_markdown": null,
                   "sub_parts": [],
                   "is_or_choice": false,
                   "page_ref": "mtech-aids-dual-sem5_2025-26_end.pdf#p5",
                   "repeat_of": [],
-                  "confidence": 0.9
+                  "confidence": 0.9,
+                  "corrected": true
                 }
               ],
               "quiz": []
@@ -4093,7 +4105,7 @@
                 {
                   "id": "computer-networks-end-2024-25-q9",
                   "exam": "end-2024-25",
-                  "text": "A 16-bit message $110110101110010$ is to be transmitted using a Cyclic Redundancy Check (CRC) with the generator polynomial $10101$. Compute the CRC code to append to the message. The transmitted codeword is received as $1101101011100101101$. Verify if the received message is error-free. If there is an error, identify how the error might have occurred and the type of error.",
+                  "text": "A 16-bit message $1101101011110010$ is to be transmitted using a Cyclic Redundancy Check (CRC) with the generator polynomial $10101$. Compute the CRC code to append to the message. The transmitted codeword is received as $11011010111100101101$. Verify if the received message is error-free. If there is an error, identify how the error might have occurred and the type of error.",
                   "marks": 5.0,
                   "has_table": false,
                   "table_markdown": null,
@@ -4101,7 +4113,8 @@
                   "is_or_choice": false,
                   "page_ref": "mtech-aids-dual-sem5_2024-25_end.pdf#p6",
                   "repeat_of": [],
-                  "confidence": 0.9
+                  "confidence": 0.9,
+                  "corrected": true
                 },
                 {
                   "id": "computer-networks-mst2-q4",
@@ -4274,7 +4287,7 @@
               "name": "IP Addressing and Subnetting",
               "exams_count": 2,
               "is_repeat": true,
-              "total_marks": 40,
+              "total_marks": 35,
               "questions": [
                 {
                   "id": "computer-networks-end-2024-25-q10",
@@ -4322,28 +4335,16 @@
                   "marks": 5.0,
                   "has_table": false,
                   "table_markdown": null,
-                  "sub_parts": [],
-                  "is_or_choice": false,
-                  "page_ref": "mtech-aids-dual-sem5_2024-25_end.pdf#p6",
-                  "repeat_of": [],
-                  "confidence": 0.8
-                },
-                {
-                  "id": "computer-networks-end-2024-25-q15",
-                  "exam": "end-2024-25",
-                  "text": "a. Find the subnet mask.\nb. Find the number of addresses in each subnet.\nc. Find the first and the last address in the first subnet.",
-                  "marks": 5.0,
-                  "has_table": false,
-                  "table_markdown": null,
                   "sub_parts": [
                     "a. Find the subnet mask.",
                     "b. Find the number of addresses in each subnet.",
                     "c. Find the first and the last address in the first subnet."
                   ],
                   "is_or_choice": false,
-                  "page_ref": "mtech-aids-dual-sem5_2024-25_end.pdf#p7",
+                  "page_ref": "mtech-aids-dual-sem5_2024-25_end.pdf#p6",
                   "repeat_of": [],
-                  "confidence": 0.8
+                  "confidence": 0.8,
+                  "corrected": true
                 },
                 {
                   "id": "computer-networks-end-q12",
@@ -4374,13 +4375,7 @@
                   "sub_parts": [],
                   "is_or_choice": false,
                   "page_ref": "mtech-aids-dual-sem5_2025-26_end.pdf#p7",
-                  "repeat_of": [
-                    {
-                      "id": "computer-networks-end-2024-25-q15",
-                      "type": "same-topic",
-                      "similarity": 0.573
-                    }
-                  ],
+                  "repeat_of": [],
                   "confidence": 0.8
                 }
               ],
@@ -5153,9 +5148,9 @@
   "unsure": [],
   "stats": {
     "papers": 29,
-    "questions": 250,
+    "questions": 249,
     "repeats": 21,
-    "same_topic_links": 29,
+    "same_topic_links": 28,
     "dropped_bleed_through": 0
   },
   "harness": {
@@ -5629,15 +5624,165 @@
         "reason": "Both questions cover the topic of file handling in Python but ask for different specific details like methods versus text/binary differentiation."
       }
     ],
-    "corrections": [],
+    "corrections": [
+      {
+        "id": "statistical-inference-end-q11",
+        "page_ref": "mtech-aids-dual-sem5_2025-26_end.pdf#p2",
+        "fields": [
+          "text"
+        ],
+        "drop": false,
+        "why": "the table is given twice, once as raw markup inside the text; the figures themselves match the photo",
+        "subject": "statistical-inference"
+      },
+      {
+        "id": "statistical-inference-end-q12",
+        "page_ref": "mtech-aids-dual-sem5_2025-26_end.pdf#p2",
+        "fields": [
+          "text"
+        ],
+        "drop": false,
+        "why": "the table is given twice, once as raw markup inside the text; the figures themselves match the photo",
+        "subject": "statistical-inference"
+      },
+      {
+        "id": "java-programming-end-q8",
+        "page_ref": "mtech-aids-dual-sem5_2025-26_end.pdf#p5",
+        "fields": [
+          "marks",
+          "text"
+        ],
+        "drop": false,
+        "why": "the example was misread: the photo prints Programing and Srrguapiqg (the pack has Progaming and Srrguapiqq), and the example is what defines the task. Marks: Section B is 20 marks for any 4, so 5 each",
+        "subject": "java-programming"
+      },
+      {
+        "id": "java-programming-end-q1",
+        "page_ref": "mtech-aids-dual-sem5_2025-26_end.pdf#p5",
+        "fields": [
+          "marks"
+        ],
+        "drop": false,
+        "why": "Section A: 10 marks for the five parts of question 1",
+        "subject": "java-programming"
+      },
+      {
+        "id": "java-programming-end-q2",
+        "page_ref": "mtech-aids-dual-sem5_2025-26_end.pdf#p5",
+        "fields": [
+          "marks"
+        ],
+        "drop": false,
+        "why": "Section A: 10 marks for the five parts of question 1",
+        "subject": "java-programming"
+      },
+      {
+        "id": "java-programming-end-q3",
+        "page_ref": "mtech-aids-dual-sem5_2025-26_end.pdf#p5",
+        "fields": [
+          "marks"
+        ],
+        "drop": false,
+        "why": "Section A: 10 marks for the five parts of question 1",
+        "subject": "java-programming"
+      },
+      {
+        "id": "java-programming-end-q4",
+        "page_ref": "mtech-aids-dual-sem5_2025-26_end.pdf#p5",
+        "fields": [
+          "marks"
+        ],
+        "drop": false,
+        "why": "Section A: 10 marks for the five parts of question 1",
+        "subject": "java-programming"
+      },
+      {
+        "id": "java-programming-end-q5",
+        "page_ref": "mtech-aids-dual-sem5_2025-26_end.pdf#p5",
+        "fields": [
+          "marks"
+        ],
+        "drop": false,
+        "why": "Section A: 10 marks for the five parts of question 1",
+        "subject": "java-programming"
+      },
+      {
+        "id": "java-programming-end-q6",
+        "page_ref": "mtech-aids-dual-sem5_2025-26_end.pdf#p5",
+        "fields": [
+          "marks"
+        ],
+        "drop": false,
+        "why": "Section B: 20 marks for any 4 questions",
+        "subject": "java-programming"
+      },
+      {
+        "id": "java-programming-end-q7",
+        "page_ref": "mtech-aids-dual-sem5_2025-26_end.pdf#p5",
+        "fields": [
+          "marks"
+        ],
+        "drop": false,
+        "why": "Section B: 20 marks for any 4 questions",
+        "subject": "java-programming"
+      },
+      {
+        "id": "java-programming-end-q9",
+        "page_ref": "mtech-aids-dual-sem5_2025-26_end.pdf#p5",
+        "fields": [
+          "marks"
+        ],
+        "drop": false,
+        "why": "Section B: 20 marks for any 4 questions",
+        "subject": "java-programming"
+      },
+      {
+        "id": "java-programming-end-2024-25-q7",
+        "page_ref": "mtech-aids-dual-sem5_2024-25_end.pdf#p5",
+        "fields": [
+          "text"
+        ],
+        "drop": false,
+        "why": "the pack ends in 'unchecked excention'; the photo prints 'exception'",
+        "subject": "java-programming"
+      },
+      {
+        "id": "computer-networks-end-2024-25-q9",
+        "page_ref": "mtech-aids-dual-sem5_2024-25_end.pdf#p6",
+        "fields": [
+          "text"
+        ],
+        "drop": false,
+        "why": "the photo prints a 16-digit message (1101101011110010) and a 20-digit codeword (11011010111100101101); the pack has 15 and 19 digits, a 1 missing from each, so the worked answer would be wrong",
+        "subject": "computer-networks"
+      },
+      {
+        "id": "computer-networks-end-2024-25-q14",
+        "page_ref": "mtech-aids-dual-sem5_2024-25_end.pdf#p6",
+        "fields": [
+          "sub_parts"
+        ],
+        "drop": false,
+        "why": "one printed question (Q.7 b) split over pages 6 and 7; its parts a, b, c are at the top of page 7",
+        "subject": "computer-networks"
+      },
+      {
+        "id": "computer-networks-end-2024-25-q15",
+        "page_ref": "mtech-aids-dual-sem5_2024-25_end.pdf#p7",
+        "fields": [],
+        "drop": true,
+        "why": "not a question of its own: parts a, b, c of Q.7 (b), which starts on page 6",
+        "subject": "computer-networks"
+      }
+    ],
     "reading_audit": {
       "reader": "Claude Fable 5.2 (second reader), 2026-11-16",
       "pages": 30,
       "questions_checked": 250,
-      "corrected": 0,
-      "dropped": 0,
+      "corrected": 14,
+      "dropped": 1,
       "missed": 0,
-      "proposed": 15
+      "proposed": 0
     }
   }
 }

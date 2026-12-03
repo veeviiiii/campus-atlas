@@ -24,7 +24,7 @@ corrections:
     match: "Explain Dashboards and Stories in Tableau"
     set: {marks: 10}
     why: "question 4 of a paper headed 'Answer ANY TWO long questions (2 x 10 = 20 Marks)'; questions 1 to 3 on page 1 have their 10"
-    status: proposed
+    status: confirmed
 
   # Machine Learning Test 1 (page 3), question 5 (a): the data is in the question's table already,
   # and the text repeats it as raw table markup, which the site shows as rows of | signs.
@@ -33,6 +33,6 @@ corrections:
     set:
       text: "A car dealership wants to build a machine learning model that helps predict whether a customer will buy a car or not, based on several attributes. What type of machine learning problem is this? Identify the input features and the target label."
     why: "the table is given twice, once as raw markup inside the text; the values themselves match the photo"
-    status: proposed
+    status: confirmed
 
 missed: []
