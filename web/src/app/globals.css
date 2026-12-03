@@ -1434,6 +1434,11 @@ a.card:active {
 .qmeta a {
   color: var(--cyan);
 }
+/* The question keeps the paper's line breaks and spaces: answer options, programs, star patterns. */
+.qtext {
+  margin: 0;
+  white-space: pre-wrap;
+}
 .qno {
   margin-right: 8px;
   color: var(--lav);

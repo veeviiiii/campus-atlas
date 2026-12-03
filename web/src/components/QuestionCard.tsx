@@ -50,7 +50,7 @@ export default function QuestionCard({ q, collegeId, examName, examOf, cameBack,
           )}
         </div>
       )}
-      <p style={{ margin: 0 }}>
+      <p className="qtext">
         {number != null && <b className="qno">Q{number}.</b>}
         <MathText text={q.text} highlight={highlight} />
       </p>

@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.1",
+  "schema_version": "1.2",
   "college": {
     "id": "davv-sdsf",
     "name": "School of Data Science & Forecasting, DAVV",
@@ -997,7 +997,7 @@
                 {
                   "id": "mathematics-1-end-2022-23-q9",
                   "exam": "end-2022-23",
-                  "text": "If $r = a \\cos t i + a \\sin t j + at \\tan a k$ then find $\\left| \\frac{dr}{dt} \\times \\frac{d^2r}{dt^2} \\right|$",
+                  "text": "If $r = a \\cos t\\, i + a \\sin t\\, j + at \\tan\\alpha\\, k$ then find $\\left| \\frac{dr}{dt} \\times \\frac{d^2r}{dt^2} \\right|$",
                   "marks": 6.0,
                   "has_table": false,
                   "table_markdown": null,
@@ -1005,7 +1005,8 @@
                   "is_or_choice": false,
                   "page_ref": "mtech-aids-dual-sem1_2022-23_end.pdf#p6",
                   "repeat_of": [],
-                  "confidence": 0.8
+                  "confidence": 0.8,
+                  "corrected": true
                 },
                 {
                   "id": "mathematics-1-end-q13",
@@ -2342,7 +2343,7 @@
                 {
                   "id": "fundamentals-of-programming-end-2022-23-q3",
                   "exam": "end-2022-23",
-                  "text": "Write a program to print:\n******\n****\n***\n**\n*",
+                  "text": "Write a program to print:\n******\n*****\n****\n***\n**\n*",
                   "marks": 5.0,
                   "has_table": false,
                   "table_markdown": null,
@@ -2356,7 +2357,8 @@
                       "similarity": 0.731
                     }
                   ],
-                  "confidence": 0.9
+                  "confidence": 0.9,
+                  "corrected": true
                 },
                 {
                   "id": "fundamentals-of-programming-end-2022-23-q4",
@@ -2558,7 +2560,7 @@
                 {
                   "id": "fundamentals-of-programming-end-2022-23-q13",
                   "exam": "end-2022-23",
-                  "text": "Find out the output:\n#include<stdioh>\nVoid main()\n{char str[]=\"welcome to davv data science and forecasting department\";\nchar *ptr=str;\nprintf(\"%c\\n\",*ptr);\nprintf(\"%c\\n\",*(ptr++ + 4));\nprintf(\"%c\\n\",*(ptr-- + 5)-2)+3);\nprintf(\"%c\\n\",*(++ptr + 13)-32);\nprintf(\"%c%c%c\",*ptr,++ptr,*--ptr);\n}",
+                  "text": "Find out the output:\n#include<stdioh>\nVoid main()\n{char str[]=\"welcome to davv data science and forecasting department\";\nchar *ptr=str;\nprintf(\"%c\\n\",*ptr);\nprintf(\"%c\\n\",*(ptr++ +4));\nprintf(\"%c\\n\",*((ptr-- +5)-2)+3);\nprintf(\"%c\\n\",*(++ptr +13)-32);\nprintf(\"%c%c%c\",*ptr,*++ptr,*--ptr);\n}",
                   "marks": 5.0,
                   "has_table": false,
                   "table_markdown": null,
@@ -2572,7 +2574,8 @@
                       "similarity": 0.752
                     }
                   ],
-                  "confidence": 0.8
+                  "confidence": 0.8,
+                  "corrected": true
                 },
                 {
                   "id": "fundamentals-of-programming-end-q3",
@@ -3834,7 +3837,7 @@
                 {
                   "id": "descriptive-statistics-end-q15",
                   "exam": "end",
-                  "text": "The following data relate to advertising expenditure and sales.",
+                  "text": "The following data relate to advertising expenditure and sales. Find out two Regression Equations.",
                   "marks": 5.0,
                   "has_table": true,
                   "table_markdown": "| X | 1 | 2 | 3 | 4 | 5 |\n|---|---|---|---|---|---|\n| Y | 10 | 20 | 30 | 50 | 40 |",
@@ -3842,26 +3845,8 @@
                   "is_or_choice": false,
                   "page_ref": "End_sem_pyq_sem1.pdf#p3",
                   "repeat_of": [],
-                  "confidence": 0.8
-                },
-                {
-                  "id": "descriptive-statistics-end-q16",
-                  "exam": "end",
-                  "text": "Find out two Regression Equations.",
-                  "marks": null,
-                  "has_table": false,
-                  "table_markdown": null,
-                  "sub_parts": [],
-                  "is_or_choice": false,
-                  "page_ref": "End_sem_pyq_sem1.pdf#p4",
-                  "repeat_of": [
-                    {
-                      "id": "descriptive-statistics-end-2022-23-q7",
-                      "type": "same-topic",
-                      "similarity": 0.577
-                    }
-                  ],
-                  "confidence": 0.8
+                  "confidence": 0.8,
+                  "corrected": true
                 }
               ],
               "quiz": [
@@ -3954,20 +3939,21 @@
               "name": "Index Calculation Methods",
               "exams_count": 1,
               "is_repeat": false,
-              "total_marks": 1,
+              "total_marks": 6,
               "questions": [
                 {
                   "id": "descriptive-statistics-end-q17",
                   "exam": "end",
                   "text": "Find Chain Index numbers for the following data.",
-                  "marks": null,
+                  "marks": 5.0,
                   "has_table": true,
                   "table_markdown": "| Year | 1995 | 1996 | 1997 | 1998 | 1999 | 2000 | 2001 | 2002 | 2003 | 2004 | 2005 |\n|---|---|---|---|---|---|---|---|---|---|---|---|\n| Index no. | 100 | 120 | 122 | 116 | 120 | 120 | 137 | 136 | 149 | 156 | 137 |",
                   "sub_parts": [],
                   "is_or_choice": false,
                   "page_ref": "End_sem_pyq_sem1.pdf#p4",
                   "repeat_of": [],
-                  "confidence": 0.9
+                  "confidence": 0.9,
+                  "corrected": true
                 },
                 {
                   "id": "descriptive-statistics-end-q3",
@@ -4010,7 +3996,7 @@
               "name": "C++ Basics",
               "exams_count": 4,
               "is_repeat": true,
-              "total_marks": 30,
+              "total_marks": 27,
               "questions": [
                 {
                   "id": "intro-to-cs-mst1-2022-23-q3",
@@ -4041,15 +4027,16 @@
                 {
                   "id": "intro-to-cs-end-2022-23-q15",
                   "exam": "end-2022-23",
-                  "text": "Arrange the following operators according to their precedence from highest to lowest- $\\&\\&, +, =, \\%, >=, |, a--$.",
-                  "marks": 5.0,
+                  "text": "Arrange the following operators according to their precedence from highest to lowest- $\\&\\&, +=, \\%, >=, |, a--$.",
+                  "marks": 2.0,
                   "has_table": false,
                   "table_markdown": null,
                   "sub_parts": [],
                   "is_or_choice": false,
                   "page_ref": "mtech-aids-dual-sem1_2022-23_end.pdf#p7",
                   "repeat_of": [],
-                  "confidence": 0.8
+                  "confidence": 0.8,
+                  "corrected": true
                 },
                 {
                   "id": "intro-to-cs-end-2022-23-q2",
@@ -4220,7 +4207,7 @@
               "name": "Arrays",
               "exams_count": 3,
               "is_repeat": true,
-              "total_marks": 22,
+              "total_marks": 20,
               "questions": [
                 {
                   "id": "intro-to-cs-mst1-2022-23-q4",
@@ -4239,14 +4226,15 @@
                   "id": "intro-to-cs-end-2022-23-q14",
                   "exam": "end-2022-23",
                   "text": "Write a program in cpp to find the minimum and maximum element in an array. (3+2)",
-                  "marks": 5.0,
+                  "marks": 3.0,
                   "has_table": false,
                   "table_markdown": null,
                   "sub_parts": [],
                   "is_or_choice": false,
                   "page_ref": "mtech-aids-dual-sem1_2022-23_end.pdf#p7",
                   "repeat_of": [],
-                  "confidence": 0.8
+                  "confidence": 0.8,
+                  "corrected": true
                 },
                 {
                   "id": "intro-to-cs-end-q12",
@@ -4814,20 +4802,21 @@
               "name": "Cloud Deployment Models",
               "exams_count": 2,
               "is_repeat": true,
-              "total_marks": 23,
+              "total_marks": 20.5,
               "questions": [
                 {
                   "id": "intro-to-cs-end-2022-23-q18",
                   "exam": "end-2022-23",
                   "text": "What is a Private Cloud?",
-                  "marks": 5.0,
+                  "marks": 2.5,
                   "has_table": false,
                   "table_markdown": null,
                   "sub_parts": [],
                   "is_or_choice": false,
                   "page_ref": "mtech-aids-dual-sem1_2022-23_end.pdf#p7",
                   "repeat_of": [],
-                  "confidence": 0.8
+                  "confidence": 0.8,
+                  "corrected": true
                 },
                 {
                   "id": "intro-to-cs-end-2022-23-q6",
@@ -4918,20 +4907,21 @@
               "name": "Cloud Service Models",
               "exams_count": 1,
               "is_repeat": false,
-              "total_marks": 8,
+              "total_marks": 5.5,
               "questions": [
                 {
                   "id": "intro-to-cs-end-2022-23-q17",
                   "exam": "end-2022-23",
                   "text": "What are the resources that are provided by infrastructure as a service? (2.5+2.5)",
-                  "marks": 5.0,
+                  "marks": 2.5,
                   "has_table": false,
                   "table_markdown": null,
                   "sub_parts": [],
                   "is_or_choice": false,
                   "page_ref": "mtech-aids-dual-sem1_2022-23_end.pdf#p7",
                   "repeat_of": [],
-                  "confidence": 0.8
+                  "confidence": 0.8,
+                  "corrected": true
                 },
                 {
                   "id": "intro-to-cs-end-2022-23-q5",
@@ -7924,9 +7914,9 @@
   "unsure": [],
   "stats": {
     "papers": 39,
-    "questions": 370,
+    "questions": 369,
     "repeats": 37,
-    "same_topic_links": 77,
+    "same_topic_links": 76,
     "dropped_bleed_through": 12
   },
   "harness": {
@@ -8968,15 +8958,115 @@
         "reason": "Both questions focus on the definition, causes, and nature of air pollution."
       }
     ],
-    "corrections": [],
+    "corrections": [
+      {
+        "id": "mathematics-1-end-2022-23-q9",
+        "page_ref": "mtech-aids-dual-sem1_2022-23_end.pdf#p6",
+        "fields": [
+          "text"
+        ],
+        "drop": false,
+        "why": "the photo prints tan α (alpha), the pack reads it as tan a; a is already another constant in the same line",
+        "subject": "mathematics-1"
+      },
+      {
+        "id": "fundamentals-of-programming-end-2022-23-q3",
+        "page_ref": "mtech-aids-dual-sem1_2022-23_end.pdf#p3",
+        "fields": [
+          "text"
+        ],
+        "drop": false,
+        "why": "the photo prints six rows of stars (6, 5, 4, 3, 2, 1); the pack has five, the row of five stars is missing",
+        "subject": "fundamentals-of-programming"
+      },
+      {
+        "id": "fundamentals-of-programming-end-2022-23-q13",
+        "page_ref": "mtech-aids-dual-sem1_2022-23_end.pdf#p3",
+        "fields": [
+          "text"
+        ],
+        "drop": false,
+        "why": "two lines of the program were misread, and the answer depends on them: the photo prints *((ptr-- +5)-2)+3 (the pack lost a bracket) and *++ptr in the last printf (the pack has ++ptr)",
+        "subject": "fundamentals-of-programming"
+      },
+      {
+        "id": "descriptive-statistics-end-q15",
+        "page_ref": "End_sem_pyq_sem1.pdf#p3",
+        "fields": [
+          "text"
+        ],
+        "drop": false,
+        "why": "one printed question (Section B, 4) split over pages 3 and 4; its last line is at the top of page 4",
+        "subject": "descriptive-statistics"
+      },
+      {
+        "id": "descriptive-statistics-end-q16",
+        "page_ref": "End_sem_pyq_sem1.pdf#p4",
+        "fields": [],
+        "drop": true,
+        "why": "not a question of its own: the last line of Section B question 4, which starts on page 3",
+        "subject": "descriptive-statistics"
+      },
+      {
+        "id": "descriptive-statistics-end-q17",
+        "page_ref": "End_sem_pyq_sem1.pdf#p4",
+        "fields": [
+          "marks"
+        ],
+        "drop": false,
+        "why": "Section B is headed 'Attempt any four, 4 x 5 = 20' on page 3; this is its question 5, so 5 marks, not none",
+        "subject": "descriptive-statistics"
+      },
+      {
+        "id": "intro-to-cs-end-2022-23-q14",
+        "page_ref": "mtech-aids-dual-sem1_2022-23_end.pdf#p7",
+        "fields": [
+          "marks"
+        ],
+        "drop": false,
+        "why": "Q6 prints (3+2): part (a) carries 3 marks, not the whole 5",
+        "subject": "intro-to-cs"
+      },
+      {
+        "id": "intro-to-cs-end-2022-23-q15",
+        "page_ref": "mtech-aids-dual-sem1_2022-23_end.pdf#p7",
+        "fields": [
+          "marks",
+          "text"
+        ],
+        "drop": false,
+        "why": "Q6 prints (3+2): part (b) carries 2 marks. And the photo prints the operator += ; the pack split it into + and =",
+        "subject": "intro-to-cs"
+      },
+      {
+        "id": "intro-to-cs-end-2022-23-q17",
+        "page_ref": "mtech-aids-dual-sem1_2022-23_end.pdf#p7",
+        "fields": [
+          "marks"
+        ],
+        "drop": false,
+        "why": "Q8 prints (2.5+2.5): each part carries 2.5 marks, not 5",
+        "subject": "intro-to-cs"
+      },
+      {
+        "id": "intro-to-cs-end-2022-23-q18",
+        "page_ref": "mtech-aids-dual-sem1_2022-23_end.pdf#p7",
+        "fields": [
+          "marks"
+        ],
+        "drop": false,
+        "why": "Q8 prints (2.5+2.5): each part carries 2.5 marks, not 5",
+        "subject": "intro-to-cs"
+      }
+    ],
     "reading_audit": {
       "reader": "Claude Fable 5.2 (second reader), 2026-11-16",
       "pages": 40,
       "questions_checked": 370,
-      "corrected": 0,
-      "dropped": 0,
+      "corrected": 9,
+      "dropped": 1,
       "missed": 0,
-      "proposed": 12
+      "proposed": 0
     },
     "eval": {
       "found": 18,

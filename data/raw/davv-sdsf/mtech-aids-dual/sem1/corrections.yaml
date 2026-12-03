@@ -57,17 +57,17 @@ corrections:
     set:
       text: "The following data relate to advertising expenditure and sales. Find out two Regression Equations."
     why: "one printed question (Section B, 4) split over pages 3 and 4; its last line is at the top of page 4"
-    status: proposed
+    status: confirmed
   - page: "End_sem_pyq_sem1.pdf#p4"
     match: "Find out two Regression Equations"
     drop: true
     why: "not a question of its own: the last line of Section B question 4, which starts on page 3"
-    status: proposed
+    status: confirmed
   - page: "End_sem_pyq_sem1.pdf#p4"
     match: "Find Chain Index numbers for the following data"
     set: {marks: 5}
     why: "Section B is headed 'Attempt any four, 4 x 5 = 20' on page 3; this is its question 5, so 5 marks, not none"
-    status: proposed
+    status: confirmed
 
   # Fundamentals of Programming End Sem 2022-23 (page 3)
   - page: "mtech-aids-dual-sem1_2022-23_end.pdf#p3"
@@ -82,7 +82,7 @@ corrections:
         **
         *
     why: "the photo prints six rows of stars (6, 5, 4, 3, 2, 1); the pack has five, the row of five stars is missing"
-    status: proposed
+    status: confirmed
   - page: "mtech-aids-dual-sem1_2022-23_end.pdf#p3"
     match: "welcome to davv data science and forecasting department"
     set:
@@ -99,7 +99,7 @@ corrections:
         printf("%c%c%c",*ptr,*++ptr,*--ptr);
         }
     why: "two lines of the program were misread, and the answer depends on them: the photo prints *((ptr-- +5)-2)+3 (the pack lost a bracket) and *++ptr in the last printf (the pack has ++ptr)"
-    status: proposed
+    status: confirmed
 
   # Mathematics-I End Sem 2022-23 (page 6), Q.5 (A)
   - page: "mtech-aids-dual-sem1_2022-23_end.pdf#p6"
@@ -107,47 +107,30 @@ corrections:
     set:
       text: 'If $r = a \cos t\, i + a \sin t\, j + at \tan\alpha\, k$ then find $\left| \frac{dr}{dt} \times \frac{d^2r}{dt^2} \right|$'
     why: "the photo prints tan α (alpha), the pack reads it as tan a; a is already another constant in the same line"
-    status: proposed
+    status: confirmed
 
   # Introduction to Computer Science End Sem 2022-23 (page 7): Section C prints how each 5 marks is split
   - page: "mtech-aids-dual-sem1_2022-23_end.pdf#p7"
     match: "Write a program in cpp to find the minimum and maximum element in an array"
     set: {marks: 3}
     why: "Q6 prints (3+2): part (a) carries 3 marks, not the whole 5"
-    status: proposed
+    status: confirmed
   - page: "mtech-aids-dual-sem1_2022-23_end.pdf#p7"
     match: "Arrange the following operators according to their precedence"
     set:
       marks: 2
       text: 'Arrange the following operators according to their precedence from highest to lowest- $\&\&, +=, \%, >=, |, a--$.'
     why: "Q6 prints (3+2): part (b) carries 2 marks. And the photo prints the operator += ; the pack split it into + and ="
-    status: proposed
+    status: confirmed
   - page: "mtech-aids-dual-sem1_2022-23_end.pdf#p7"
     match: "What are the resources that are provided by infrastructure as a service"
     set: {marks: 2.5}
     why: "Q8 prints (2.5+2.5): each part carries 2.5 marks, not 5"
-    status: proposed
+    status: confirmed
   - page: "mtech-aids-dual-sem1_2022-23_end.pdf#p7"
     match: "What is a Private Cloud"
     set: {marks: 2.5}
     why: "Q8 prints (2.5+2.5): each part carries 2.5 marks, not 5"
-    status: proposed
-
-  # Fundamentals of Programming MST-1 2022-23 (page 2): YOUR CALL, look at the photo.
-  # Below question 5 the sheet prints three more lines, numbered 6, 7 and 7, about neural networks and
-  # machine learning (this is a C test), the last line twice. All three numbers are struck through by
-  # pen. They are printed on this sheet (same paper, same type), so they are not bleed-through, but they
-  # look like lines left over from another paper and cancelled in the exam hall. Confirm to take them
-  # off the site, or delete these two entries to keep them.
-  - page: "mtech-aids-dual-sem1_2022-23_mst1.pdf#p2"
-    match: "Explain the concept of McCulloch-Pitts neuron models"
-    drop: true
-    why: "printed under the C test but struck through by pen and not about programming; looks like a line left from another paper"
-    status: proposed
-  - page: "mtech-aids-dual-sem1_2022-23_mst1.pdf#p2"
-    match: "Differentiate briefly regression, classification and clustering in machine learning"
-    drop: true
-    why: "the same line printed twice under the C test, both struck through by pen; looks left from another paper"
-    status: proposed
+    status: confirmed
 
 missed: []

@@ -4,7 +4,7 @@ How the maintainer turns uploads from the **Send us your papers** form into page
 No AI assistant needed. About 20 to 40 minutes per course and semester, most of it filling in one file.
 
 All commands run in a terminal (PowerShell or Git Bash) opened in the repository folder,
-`E:\Vedant\Hack Day SAGE`.
+`E:\Vedant\Campus Atlas`.
 
 ## What you need (already set up on this laptop)
 

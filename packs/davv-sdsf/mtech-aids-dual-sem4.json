@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.1",
+  "schema_version": "1.2",
   "college": {
     "id": "davv-sdsf",
     "name": "School of Data Science & Forecasting, DAVV",
@@ -1238,6 +1238,49 @@
           "blind_spot": false,
           "topics": [
             {
+              "id": "optimization-algorithms-u1-t3",
+              "name": "Simplex Method",
+              "exams_count": 2,
+              "is_repeat": true,
+              "total_marks": 10,
+              "questions": [
+                {
+                  "id": "optimization-algorithms-mst1-q3",
+                  "exam": "mst1",
+                  "text": "Solve the following LPP by using Simplex Method. Max. $Z = 2x_1 + 4x_2$ Subject to $x_1 + 3x_2 \\le 42$ $x_1 + x_2 \\le 21$ $x_1 \\ge 0, x_2 \\ge 0$.",
+                  "marks": 10.0,
+                  "has_table": false,
+                  "table_markdown": null,
+                  "sub_parts": [],
+                  "is_or_choice": false,
+                  "page_ref": "mtech-aids-dual-sem4_2024-25_mst1.pdf#p3",
+                  "repeat_of": [],
+                  "confidence": 0.8,
+                  "corrected": true
+                },
+                {
+                  "id": "optimization-algorithms-end-q3",
+                  "exam": "end",
+                  "text": "Solve by simplex method:\nMaximize $Z = 4x_1 + 10x_2$\nSubject to constraint $2x_1 + x_2 \\le 10$\n$2x_1 + 5x_2 \\le 20$\n$2x_1 + 3x_2 \\le 18$\n$x_1, x_2 \\ge 0$",
+                  "marks": null,
+                  "has_table": false,
+                  "table_markdown": null,
+                  "sub_parts": [],
+                  "is_or_choice": false,
+                  "page_ref": "mtech-aids-dual-sem4_2024-25_end.pdf#p3",
+                  "repeat_of": [
+                    {
+                      "id": "optimization-algorithms-mst1-q3",
+                      "type": "same-topic",
+                      "similarity": 0.711
+                    }
+                  ],
+                  "confidence": 0.9
+                }
+              ],
+              "quiz": []
+            },
+            {
               "id": "optimization-algorithms-u1-t4",
               "name": "Big-M Method",
               "exams_count": 2,
@@ -1284,20 +1327,21 @@
               "name": "LPP Formulation and Basics",
               "exams_count": 2,
               "is_repeat": true,
-              "total_marks": 0,
+              "total_marks": 5,
               "questions": [
                 {
                   "id": "optimization-algorithms-mst1-q1",
                   "exam": "mst1",
                   "text": "A firm manufacture produces three products A, B and C. The profits are Rs. 3 , Rs 2 and Rs. 4 respectively. The firm has two machines $M_1$ and $M_2$ and below is the required capacity processing time in minutes for each machine on each product.",
-                  "marks": null,
+                  "marks": 5.0,
                   "has_table": true,
                   "table_markdown": "| Machine | Product A | Product B | Product C |\n| :--- | :---: | :---: | :---: |\n| $M_1$ | 4 | 3 | 2 |\n| $M_2$ | 2 | 2 | 4 |",
                   "sub_parts": [],
                   "is_or_choice": false,
                   "page_ref": "mtech-aids-dual-sem4_2024-25_mst1.pdf#p3",
                   "repeat_of": [],
-                  "confidence": 0.9
+                  "confidence": 0.9,
+                  "corrected": true
                 },
                 {
                   "id": "optimization-algorithms-end-q2",
@@ -1320,20 +1364,21 @@
               "name": "Graphical Method",
               "exams_count": 2,
               "is_repeat": true,
-              "total_marks": 0,
+              "total_marks": 5,
               "questions": [
                 {
                   "id": "optimization-algorithms-mst1-q2",
                   "exam": "mst1",
                   "text": "Solve graphically Max. $Z = 45x_1 + 80x_2$ Subject to $5x_1 + 20x_2 \\le 400$ $10x_1 + 15x_2 \\le 450$ $x_1 \\ge 0, x_2 \\ge 0$.",
-                  "marks": null,
+                  "marks": 5.0,
                   "has_table": false,
                   "table_markdown": null,
                   "sub_parts": [],
                   "is_or_choice": false,
                   "page_ref": "mtech-aids-dual-sem4_2024-25_mst1.pdf#p3",
                   "repeat_of": [],
-                  "confidence": 0.9
+                  "confidence": 0.9,
+                  "corrected": true
                 },
                 {
                   "id": "optimization-algorithms-end-q1",
@@ -1350,48 +1395,6 @@
                       "id": "optimization-algorithms-mst1-q2",
                       "type": "same-topic",
                       "similarity": 0.667
-                    }
-                  ],
-                  "confidence": 0.9
-                }
-              ],
-              "quiz": []
-            },
-            {
-              "id": "optimization-algorithms-u1-t3",
-              "name": "Simplex Method",
-              "exams_count": 2,
-              "is_repeat": true,
-              "total_marks": 0,
-              "questions": [
-                {
-                  "id": "optimization-algorithms-mst1-q3",
-                  "exam": "mst1",
-                  "text": "Solve the following LPP by using Simplex Method. Max. $Z = 2x_1 + 4x_2$ Subject to $x_1 + 3x_2 \\le 42$ $x_1 + x_2 \\le 21$ $x_1 \\ge 0, x_2 \\ge 0$.",
-                  "marks": null,
-                  "has_table": false,
-                  "table_markdown": null,
-                  "sub_parts": [],
-                  "is_or_choice": false,
-                  "page_ref": "mtech-aids-dual-sem4_2024-25_mst1.pdf#p3",
-                  "repeat_of": [],
-                  "confidence": 0.8
-                },
-                {
-                  "id": "optimization-algorithms-end-q3",
-                  "exam": "end",
-                  "text": "Solve by simplex method:\nMaximize $Z = 4x_1 + 10x_2$\nSubject to constraint $2x_1 + x_2 \\le 10$\n$2x_1 + 5x_2 \\le 20$\n$2x_1 + 3x_2 \\le 18$\n$x_1, x_2 \\ge 0$",
-                  "marks": null,
-                  "has_table": false,
-                  "table_markdown": null,
-                  "sub_parts": [],
-                  "is_or_choice": false,
-                  "page_ref": "mtech-aids-dual-sem4_2024-25_end.pdf#p3",
-                  "repeat_of": [
-                    {
-                      "id": "optimization-algorithms-mst1-q3",
-                      "type": "same-topic",
-                      "similarity": 0.711
                     }
                   ],
                   "confidence": 0.9
@@ -3333,7 +3336,7 @@
                 {
                   "id": "sampling-theory-mst2-q3",
                   "exam": "mst2",
-                  "text": "Prove that In SRSWOR, the variance of the sample mean is given by $V(\bar{y}_n) = \\left( \frac{1}{n} - \frac{1}{N} \right) S^2$",
+                  "text": "Prove that In SRSWOR, the variance of the sample mean is given by $V(\\bar{y}_n) = \\left( \\frac{1}{n} - \\frac{1}{N} \\right) S^2$",
                   "marks": null,
                   "has_table": false,
                   "table_markdown": null,
@@ -3347,7 +3350,8 @@
                       "similarity": 0.79
                     }
                   ],
-                  "confidence": 0.9
+                  "confidence": 0.9,
+                  "corrected": true
                 }
               ],
               "quiz": []
@@ -3443,40 +3447,17 @@
               "quiz": []
             },
             {
-              "id": "sampling-theory-u3-t4",
-              "name": "Stratified Estimators",
-              "exams_count": 1,
-              "is_repeat": false,
-              "total_marks": 10,
-              "questions": [
-                {
-                  "id": "sampling-theory-mst2-2023-24-q3",
-                  "exam": "mst2-2023-24",
-                  "text": "In SRSWOR (N, n) State the variance of Stratified sampling.",
-                  "marks": 10.0,
-                  "has_table": false,
-                  "table_markdown": null,
-                  "sub_parts": [],
-                  "is_or_choice": false,
-                  "page_ref": "mtech-aids-dual-sem4_2023-24_mst2.pdf#p1",
-                  "repeat_of": [],
-                  "confidence": 0.9
-                }
-              ],
-              "quiz": []
-            },
-            {
               "id": "sampling-theory-u3-t2",
               "name": "Stratification Procedure",
               "exams_count": 1,
               "is_repeat": false,
-              "total_marks": 0,
+              "total_marks": 15,
               "questions": [
                 {
                   "id": "sampling-theory-end-q15",
                   "exam": "end",
                   "text": "Describe the procedure of stratified random sampling. Under what conditions is stratified random sampling preferred to simple random sampling and why? Point out a situation suitable for the use of stratified random sampling, explaining clearly the basis of stratification.",
-                  "marks": null,
+                  "marks": 15.0,
                   "has_table": false,
                   "table_markdown": null,
                   "sub_parts": [],
@@ -3494,6 +3475,30 @@
                       "similarity": 0.709
                     }
                   ],
+                  "confidence": 0.9,
+                  "corrected": true
+                }
+              ],
+              "quiz": []
+            },
+            {
+              "id": "sampling-theory-u3-t4",
+              "name": "Stratified Estimators",
+              "exams_count": 1,
+              "is_repeat": false,
+              "total_marks": 10,
+              "questions": [
+                {
+                  "id": "sampling-theory-mst2-2023-24-q3",
+                  "exam": "mst2-2023-24",
+                  "text": "In SRSWOR (N, n) State the variance of Stratified sampling.",
+                  "marks": 10.0,
+                  "has_table": false,
+                  "table_markdown": null,
+                  "sub_parts": [],
+                  "is_or_choice": false,
+                  "page_ref": "mtech-aids-dual-sem4_2023-24_mst2.pdf#p1",
+                  "repeat_of": [],
                   "confidence": 0.9
                 }
               ],
@@ -4528,15 +4533,66 @@
         "reason": "Question A contains the requirement of Question B as one of its two parts."
       }
     ],
-    "corrections": [],
+    "corrections": [
+      {
+        "id": "optimization-algorithms-mst1-q1",
+        "page_ref": "mtech-aids-dual-sem4_2024-25_mst1.pdf#p3",
+        "fields": [
+          "marks"
+        ],
+        "drop": false,
+        "why": "the photo prints (5) at the end of Q.1",
+        "subject": "optimization-algorithms"
+      },
+      {
+        "id": "optimization-algorithms-mst1-q2",
+        "page_ref": "mtech-aids-dual-sem4_2024-25_mst1.pdf#p3",
+        "fields": [
+          "marks"
+        ],
+        "drop": false,
+        "why": "the photo prints (5) beside Q.2, under the handwriting",
+        "subject": "optimization-algorithms"
+      },
+      {
+        "id": "optimization-algorithms-mst1-q3",
+        "page_ref": "mtech-aids-dual-sem4_2024-25_mst1.pdf#p3",
+        "fields": [
+          "marks"
+        ],
+        "drop": false,
+        "why": "the photo prints (10) beside Q.3",
+        "subject": "optimization-algorithms"
+      },
+      {
+        "id": "sampling-theory-mst2-q3",
+        "page_ref": "mtech-aids-dual-sem4_2024-25_mst2.pdf#p4",
+        "fields": [
+          "text"
+        ],
+        "drop": false,
+        "why": "the formula in the pack is broken markup; the photo prints V(y-bar n) = (1/n - 1/N) S squared",
+        "subject": "sampling-theory"
+      },
+      {
+        "id": "sampling-theory-end-q15",
+        "page_ref": "mtech-aids-dual-sem4_2024-25_end.pdf#p6",
+        "fields": [
+          "marks"
+        ],
+        "drop": false,
+        "why": "part b of Q.4 (page 5: Attempt any one, 15 x 1 = 15), the alternative to part a, which has its 15 marks",
+        "subject": "sampling-theory"
+      }
+    ],
     "reading_audit": {
       "reader": "Claude Fable 5.2 (second reader), 2026-11-16",
       "pages": 27,
       "questions_checked": 196,
-      "corrected": 0,
+      "corrected": 5,
       "dropped": 0,
       "missed": 0,
-      "proposed": 5
+      "proposed": 0
     }
   }
 }

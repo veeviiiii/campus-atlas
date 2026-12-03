@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.1",
+  "schema_version": "1.2",
   "college": {
     "id": "davv-sdsf",
     "name": "School of Data Science & Forecasting, DAVV",
@@ -770,13 +770,13 @@
               "name": "Dashboards and Stories",
               "exams_count": 1,
               "is_repeat": false,
-              "total_marks": 0,
+              "total_marks": 10,
               "questions": [
                 {
                   "id": "data-visualization-mst3-q4",
                   "exam": "mst3",
                   "text": "Explain Dashboards and Stories in Tableau. Cover the following points:",
-                  "marks": null,
+                  "marks": 10.0,
                   "has_table": false,
                   "table_markdown": null,
                   "sub_parts": [
@@ -790,7 +790,8 @@
                   "is_or_choice": false,
                   "page_ref": "mtech-aids-dual-sem7_2025-26_mst3.pdf#p2",
                   "repeat_of": [],
-                  "confidence": 0.9
+                  "confidence": 0.9,
+                  "corrected": true
                 }
               ],
               "quiz": []
@@ -906,7 +907,7 @@
                 {
                   "id": "machine-learning-mst1-q5",
                   "exam": "mst1",
-                  "text": "A car dealership wants to build a machine learning model that helps predict whether a customer will buy a car or not, based on several attributes.\n\n| Example | Budget | CarType | FuelType | SafetyRating | Brand | Feature | BuyCar |\n|---|---|---|---|---|---|---|---|\n| 1 | High | SUV | Petrol | Excellent | Toyota | Advanced Safety | Yes |\n| 2 | High | SUV | Diesel | Excellent | Toyota | Advanced Safety | Yes |\n| 3 | Low | Sedan | Diesel | Medium | Unknown | Basic Features | No |\n| 4 | High | SUV | Diesel | Medium | Honda | Advanced Safety | Yes |\n\nWhat type of machine learning problem is this? Identify the input features and the target label.",
+                  "text": "A car dealership wants to build a machine learning model that helps predict whether a customer will buy a car or not, based on several attributes. What type of machine learning problem is this? Identify the input features and the target label.",
                   "marks": 2.0,
                   "has_table": true,
                   "table_markdown": "| Example | Budget | CarType | FuelType | SafetyRating | Brand | Feature | BuyCar |\n|---|---|---|---|---|---|---|---|\n| 1 | High | SUV | Petrol | Excellent | Toyota | Advanced Safety | Yes |\n| 2 | High | SUV | Diesel | Excellent | Toyota | Advanced Safety | Yes |\n| 3 | Low | Sedan | Diesel | Medium | Unknown | Basic Features | No |\n| 4 | High | SUV | Diesel | Medium | Honda | Advanced Safety | Yes |",
@@ -914,7 +915,8 @@
                   "is_or_choice": false,
                   "page_ref": "mtech-aids-dual-sem7_2025-26_mst1.pdf#p3",
                   "repeat_of": [],
-                  "confidence": 0.9
+                  "confidence": 0.9,
+                  "corrected": true
                 },
                 {
                   "id": "machine-learning-mst1-q6",
@@ -1083,15 +1085,36 @@
         "reason": "Both questions focus on the selection and application of different types of visualization charts, though one is theoretical and the other is practical."
       }
     ],
-    "corrections": [],
+    "corrections": [
+      {
+        "id": "data-visualization-mst3-q4",
+        "page_ref": "mtech-aids-dual-sem7_2025-26_mst3.pdf#p2",
+        "fields": [
+          "marks"
+        ],
+        "drop": false,
+        "why": "question 4 of a paper headed 'Answer ANY TWO long questions (2 x 10 = 20 Marks)'; questions 1 to 3 on page 1 have their 10",
+        "subject": "data-visualization"
+      },
+      {
+        "id": "machine-learning-mst1-q5",
+        "page_ref": "mtech-aids-dual-sem7_2025-26_mst1.pdf#p3",
+        "fields": [
+          "text"
+        ],
+        "drop": false,
+        "why": "the table is given twice, once as raw markup inside the text; the values themselves match the photo",
+        "subject": "machine-learning"
+      }
+    ],
     "reading_audit": {
       "reader": "Claude Fable 5.2 (second reader), 2026-11-16",
       "pages": 9,
       "questions_checked": 39,
-      "corrected": 0,
+      "corrected": 2,
       "dropped": 0,
       "missed": 0,
-      "proposed": 2
+      "proposed": 0
     }
   }
 }
