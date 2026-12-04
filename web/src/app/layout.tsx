@@ -4,12 +4,21 @@ import localFont from "next/font/local";
 import PageEnter from "@/components/PageEnter";
 import SiteAnalytics from "@/components/SiteAnalytics";
 import SoftScroll from "@/components/SoftScroll";
+import { OG_SIZE, ogVersion } from "@/lib/og";
+import { ogCard } from "@/lib/og-card";
 import { seasonScript, winterMode } from "@/lib/season";
 import { SITE_URL } from "@/lib/site";
 import "./globals.css";
 import "./winter.css";
 
-const OG_IMAGE = { url: "/og.png", width: 1200, height: 630, alt: "Campus Atlas: past papers of DAVV, Indore, by subject, exam and year" };
+// The link-preview card (app/og.png). Its address carries a version (lib/og.ts), so apps that keep a link's
+// picture fetch the new one when the card changes: a new season, new numbers, a new design.
+const OG_IMAGE = {
+  url: `/og.png?v=${ogVersion(ogCard())}`,
+  ...OG_SIZE,
+  type: "image/png",
+  alt: "Campus Atlas: past papers of DAVV, Indore, by subject, exam and year",
+};
 
 // Fonts are files in the repo (./fonts, SIL Open Font License), so dev and build work offline.
 const inter = localFont({ src: "./fonts/inter-latin.woff2", weight: "400 600", variable: "--font-inter" });

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { isWinter, SEASON_SCRIPT, seasonScript, TREE_BAUBLES, treeTopics, winterMode } from "../src/lib/season";
+import { isWinter, SEASON_SCRIPT, seasonScript, TREE_BAUBLES, treeTopics, winterAtBuild, winterMode } from "../src/lib/season";
 
 /** Runs the inline script as if today were `day`, and says whether it marked the page. */
 function scriptMarks(day: Date, script = SEASON_SCRIPT): boolean {
@@ -53,4 +53,15 @@ test("auto follows the date, on marks every day, off puts no script on the page"
   assert.equal(scriptMarks(summer, seasonScript("on")!), true);
   assert.equal(scriptMarks(christmas, seasonScript("on")!), true);
   assert.equal(seasonScript("off"), null);
+});
+
+test("the link-preview card takes the season from India's date on the day of the build", () => {
+  // 19 November 18:30 UTC is 20 November 00:00 in India: winter has begun there.
+  assert.equal(winterAtBuild("auto", new Date(Date.UTC(2026, 10, 19, 18, 29))), false);
+  assert.equal(winterAtBuild("auto", new Date(Date.UTC(2026, 10, 19, 18, 30))), true);
+  // 6 January 18:30 UTC is 7 January in India: over.
+  assert.equal(winterAtBuild("auto", new Date(Date.UTC(2027, 0, 6, 18, 29))), true);
+  assert.equal(winterAtBuild("auto", new Date(Date.UTC(2027, 0, 6, 18, 30))), false);
+  assert.equal(winterAtBuild("on", new Date(Date.UTC(2026, 5, 1))), true);
+  assert.equal(winterAtBuild("off", new Date(Date.UTC(2026, 11, 25))), false);
 });

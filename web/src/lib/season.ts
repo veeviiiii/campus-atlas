@@ -16,9 +16,17 @@ export function winterMode(value: string | undefined): WinterMode {
 
 /** Is this date in the winter window? */
 export function isWinter(d: Date): boolean {
-  const month = d.getMonth() + 1;
-  const day = d.getDate();
-  return (month === 11 && day >= 20) || month === 12 || (month === 1 && day <= 6);
+  return inWindow(d.getMonth() + 1, d.getDate());
+}
+
+const inWindow = (month: number, day: number) => (month === 11 && day >= 20) || month === 12 || (month === 1 && day <= 6);
+
+/** Winter on the day the site is built, for what is drawn once per build (the link-preview card,
+ *  app/og.png). "auto" goes by the date in India (UTC+5:30), whatever the build machine's clock zone. */
+export function winterAtBuild(mode: WinterMode, now: Date = new Date()): boolean {
+  if (mode !== "auto") return mode === "on";
+  const india = new Date(now.getTime() + 330 * 60_000);
+  return inWindow(india.getUTCMonth() + 1, india.getUTCDate());
 }
 
 /** The same rule as an inline script for the top of <body>: it marks <html> before the first paint, so
