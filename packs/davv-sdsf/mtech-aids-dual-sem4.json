@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.2",
+  "schema_version": "1.3",
   "college": {
     "id": "davv-sdsf",
     "name": "School of Data Science & Forecasting, DAVV",
@@ -49,6 +49,20 @@
         "name": "End Sem",
         "date": "2023",
         "session": "2022-23"
+      },
+      {
+        "id": "mst2-2025-26-sem5",
+        "name": "MST-2",
+        "date": "2025-10",
+        "session": "2025-26",
+        "set_in_semester": 5
+      },
+      {
+        "id": "end-2025-26-sem5",
+        "name": "End Sem",
+        "date": "2025-12",
+        "session": "2025-26",
+        "set_in_semester": 5
       }
     ],
     "syllabus": null,
@@ -3675,7 +3689,8 @@
         "Python"
       ],
       "codes_seen": [
-        "DS6A-204"
+        "DS6A-204",
+        "DS6A204"
       ],
       "units": [
         {
@@ -3685,11 +3700,11 @@
           "blind_spot": true,
           "topics": [
             {
-              "id": "python-programming-u1-t3",
-              "name": "Control Flow and Loops",
-              "exams_count": 1,
-              "is_repeat": false,
-              "total_marks": 10,
+              "id": "python-programming-u1-t2",
+              "name": "Control Flow Statements",
+              "exams_count": 2,
+              "is_repeat": true,
+              "total_marks": 25,
               "questions": [
                 {
                   "id": "python-programming-end-2022-23-q2",
@@ -3729,13 +3744,62 @@
                   "page_ref": "mtech-aids-dual-sem4_2022-23_end.pdf#p1",
                   "repeat_of": [],
                   "confidence": 0.9
+                },
+                {
+                  "id": "python-programming-end-2025-26-sem5-q19",
+                  "exam": "end-2025-26-sem5",
+                  "text": "B) Explain conditional and control statements (if, if-else, nested if) and loops (for, while, nested loops). Write a program to find factorial of a number and print a multiplication table using loops.",
+                  "marks": 10.0,
+                  "has_table": false,
+                  "table_markdown": null,
+                  "sub_parts": [],
+                  "is_or_choice": false,
+                  "page_ref": "mtech-aids-dual-sem4_2025-26-sem5_end.pdf#p1",
+                  "repeat_of": [],
+                  "confidence": 0.8
+                },
+                {
+                  "id": "python-programming-end-2025-26-sem5-q9",
+                  "exam": "end-2025-26-sem5",
+                  "text": "Explain Object-Oriented Programming and its main concepts: class, object, constructor, destructor, inheritance (single, multilevel, multiple) also, Write a Python program to print the following star pattern using loops:\n*\n**\n***\n****\n*****",
+                  "marks": 5.0,
+                  "has_table": false,
+                  "table_markdown": null,
+                  "sub_parts": [],
+                  "is_or_choice": false,
+                  "page_ref": "mtech-aids-dual-sem4_2025-26-sem5_end.pdf#p1",
+                  "repeat_of": [],
+                  "confidence": 0.9
                 }
               ],
               "quiz": []
             },
             {
-              "id": "python-programming-u1-t1",
-              "name": "Comparison Operators",
+              "id": "python-programming-u1-t3",
+              "name": "Built-in Functions",
+              "exams_count": 1,
+              "is_repeat": false,
+              "total_marks": 5,
+              "questions": [
+                {
+                  "id": "python-programming-end-2022-23-q4",
+                  "exam": "end-2022-23",
+                  "text": "Describe the range() function in Python. Give relevant output with respect to range() function. list(range(5)), list(range(1,5)), list(range(1,10,2)), list(range(5,0,-1)), list(range(5,0,-2)), list(range(-4,4)), list(range(-4,4,2)), list(range(0,1)), list(range(1,1)), list(range(0)),",
+                  "marks": 5.0,
+                  "has_table": false,
+                  "table_markdown": null,
+                  "sub_parts": [],
+                  "is_or_choice": false,
+                  "page_ref": "mtech-aids-dual-sem4_2022-23_end.pdf#p1",
+                  "repeat_of": [],
+                  "confidence": 0.9
+                }
+              ],
+              "quiz": []
+            },
+            {
+              "id": "python-programming-u1-t4",
+              "name": "Python Operators",
               "exams_count": 1,
               "is_repeat": false,
               "total_marks": 5,
@@ -3757,22 +3821,22 @@
               "quiz": []
             },
             {
-              "id": "python-programming-u1-t2",
-              "name": "Range Function",
+              "id": "python-programming-u1-t1",
+              "name": "Interpreter and Compiler",
               "exams_count": 1,
               "is_repeat": false,
-              "total_marks": 5,
+              "total_marks": 2,
               "questions": [
                 {
-                  "id": "python-programming-end-2022-23-q4",
-                  "exam": "end-2022-23",
-                  "text": "Describe the range() function in Python. Give relevant output with respect to range() function. list(range(5)), list(range(1,5)), list(range(1,10,2)), list(range(5,0,-1)), list(range(5,0,-2)), list(range(-4,4)), list(range(-4,4,2)), list(range(0,1)), list(range(1,1)), list(range(0)),",
-                  "marks": 5.0,
+                  "id": "python-programming-end-2025-26-sem5-q3",
+                  "exam": "end-2025-26-sem5",
+                  "text": "What is the role of the Python interpreter? how does it differ from a compiler?",
+                  "marks": 2.0,
                   "has_table": false,
                   "table_markdown": null,
                   "sub_parts": [],
                   "is_or_choice": false,
-                  "page_ref": "mtech-aids-dual-sem4_2022-23_end.pdf#p1",
+                  "page_ref": "mtech-aids-dual-sem4_2025-26-sem5_end.pdf#p1",
                   "repeat_of": [],
                   "confidence": 0.9
                 }
@@ -3789,80 +3853,11 @@
           "blind_spot": false,
           "topics": [
             {
-              "id": "python-programming-u2-t2",
-              "name": "Lists and Dictionaries",
-              "exams_count": 2,
-              "is_repeat": false,
-              "total_marks": 20,
-              "questions": [
-                {
-                  "id": "python-programming-end-2022-23-q1",
-                  "exam": "end-2022-23",
-                  "text": "How do you create and manipulate lists and dictionaries in Python?",
-                  "marks": 5.0,
-                  "has_table": false,
-                  "table_markdown": null,
-                  "sub_parts": [],
-                  "is_or_choice": false,
-                  "page_ref": "mtech-aids-dual-sem4_2022-23_end.pdf#p1",
-                  "repeat_of": [],
-                  "confidence": 0.9
-                },
-                {
-                  "id": "python-programming-mst2-2023-24-q4",
-                  "exam": "mst2-2023-24",
-                  "text": "Write a function that takes a list of words and returns the length of the longest one.",
-                  "marks": 5.0,
-                  "has_table": false,
-                  "table_markdown": null,
-                  "sub_parts": [],
-                  "is_or_choice": false,
-                  "page_ref": "mtech-aids-dual-sem4_2023-24_mst2.pdf#p2",
-                  "repeat_of": [],
-                  "confidence": 0.9
-                },
-                {
-                  "id": "python-programming-mst2-2023-24-q5",
-                  "exam": "mst2-2023-24",
-                  "text": "What is a list? Given a list, $l=[1,2,3,4,5]$, write instructions for the following tasks,",
-                  "marks": 5.0,
-                  "has_table": false,
-                  "table_markdown": null,
-                  "sub_parts": [
-                    "a. Set the third element to 100",
-                    "b. Insert 200 at the second index.",
-                    "c. Append 300 to the list",
-                    "d. Remove the fourth element from the list",
-                    "e. Sort the list",
-                    "f. Reverse the list."
-                  ],
-                  "is_or_choice": false,
-                  "page_ref": "mtech-aids-dual-sem4_2023-24_mst2.pdf#p2",
-                  "repeat_of": [],
-                  "confidence": 0.9
-                },
-                {
-                  "id": "python-programming-mst2-2023-24-q7",
-                  "exam": "mst2-2023-24",
-                  "text": "What is dictionary? How is the zip() function used to create a dictionary?",
-                  "marks": 5.0,
-                  "has_table": false,
-                  "table_markdown": null,
-                  "sub_parts": [],
-                  "is_or_choice": false,
-                  "page_ref": "mtech-aids-dual-sem4_2023-24_mst2.pdf#p2",
-                  "repeat_of": [],
-                  "confidence": 0.9
-                }
-              ],
-              "quiz": []
-            },
-            {
               "id": "python-programming-u2-t1",
               "name": "String Manipulation",
-              "exams_count": 1,
-              "is_repeat": false,
-              "total_marks": 15,
+              "exams_count": 2,
+              "is_repeat": true,
+              "total_marks": 25,
               "questions": [
                 {
                   "id": "python-programming-mst2-2023-24-q1",
@@ -3920,16 +3915,65 @@
                   "page_ref": "mtech-aids-dual-sem4_2023-24_mst2.pdf#p2",
                   "repeat_of": [],
                   "confidence": 0.8
+                },
+                {
+                  "id": "python-programming-end-2025-26-sem5-q16",
+                  "exam": "end-2025-26-sem5",
+                  "text": "A) Using string slicing operation write a python program to reverse each word in a given string (eg: input: \"hello how are you\", output: \"olleh woh era uoy\").",
+                  "marks": 10.0,
+                  "has_table": false,
+                  "table_markdown": null,
+                  "sub_parts": [],
+                  "is_or_choice": false,
+                  "page_ref": "mtech-aids-dual-sem4_2025-26-sem5_end.pdf#p1",
+                  "repeat_of": [],
+                  "confidence": 0.8
+                }
+              ],
+              "quiz": []
+            },
+            {
+              "id": "python-programming-u2-t4",
+              "name": "Dictionary Operations",
+              "exams_count": 2,
+              "is_repeat": true,
+              "total_marks": 15,
+              "questions": [
+                {
+                  "id": "python-programming-mst2-2023-24-q7",
+                  "exam": "mst2-2023-24",
+                  "text": "What is dictionary? How is the zip() function used to create a dictionary?",
+                  "marks": 5.0,
+                  "has_table": false,
+                  "table_markdown": null,
+                  "sub_parts": [],
+                  "is_or_choice": false,
+                  "page_ref": "mtech-aids-dual-sem4_2023-24_mst2.pdf#p2",
+                  "repeat_of": [],
+                  "confidence": 0.9
+                },
+                {
+                  "id": "python-programming-end-2025-26-sem5-q14",
+                  "exam": "end-2025-26-sem5",
+                  "text": "A) Explain Python data structures. Write a program to store student details in a dictionary and perform add, update, delete, and display operations.",
+                  "marks": 10.0,
+                  "has_table": false,
+                  "table_markdown": null,
+                  "sub_parts": [],
+                  "is_or_choice": false,
+                  "page_ref": "mtech-aids-dual-sem4_2025-26-sem5_end.pdf#p1",
+                  "repeat_of": [],
+                  "confidence": 0.8
                 }
               ],
               "quiz": []
             },
             {
               "id": "python-programming-u2-t3",
-              "name": "Tuples",
-              "exams_count": 1,
-              "is_repeat": false,
-              "total_marks": 5,
+              "name": "Tuple Operations",
+              "exams_count": 2,
+              "is_repeat": true,
+              "total_marks": 7,
               "questions": [
                 {
                   "id": "python-programming-mst2-2023-24-q6",
@@ -3943,6 +3987,87 @@
                   "page_ref": "mtech-aids-dual-sem4_2023-24_mst2.pdf#p2",
                   "repeat_of": [],
                   "confidence": 0.9
+                },
+                {
+                  "id": "python-programming-end-2025-26-sem5-q6",
+                  "exam": "end-2025-26-sem5",
+                  "text": "Consider the following Python code: tuple1 = (100,) \nprint(tuple1 * 3) \n(a) Predict the output.",
+                  "marks": 2.0,
+                  "has_table": false,
+                  "table_markdown": null,
+                  "sub_parts": [],
+                  "is_or_choice": false,
+                  "page_ref": "mtech-aids-dual-sem4_2025-26-sem5_end.pdf#p1",
+                  "repeat_of": [
+                    {
+                      "id": "python-programming-mst2-2023-24-q6",
+                      "type": "same-topic",
+                      "similarity": 0.585
+                    }
+                  ],
+                  "confidence": 0.9
+                },
+                {
+                  "id": "python-programming-end-2025-26-sem5-q7",
+                  "exam": "end-2025-26-sem5",
+                  "text": "Consider the following Python code: tuple1 = (100,) \nprint(tuple1 * 3) \n(b) Explain what happens when a tuple is multiplied by an integer.",
+                  "marks": 2.0,
+                  "has_table": false,
+                  "table_markdown": null,
+                  "sub_parts": [],
+                  "is_or_choice": false,
+                  "page_ref": "mtech-aids-dual-sem4_2025-26-sem5_end.pdf#p1",
+                  "repeat_of": [
+                    {
+                      "id": "python-programming-mst2-2023-24-q6",
+                      "type": "same-topic",
+                      "similarity": 0.574
+                    }
+                  ],
+                  "confidence": 0.9
+                }
+              ],
+              "quiz": []
+            },
+            {
+              "id": "python-programming-u2-t2",
+              "name": "List Operations",
+              "exams_count": 2,
+              "is_repeat": false,
+              "total_marks": 10,
+              "questions": [
+                {
+                  "id": "python-programming-end-2022-23-q1",
+                  "exam": "end-2022-23",
+                  "text": "How do you create and manipulate lists and dictionaries in Python?",
+                  "marks": 5.0,
+                  "has_table": false,
+                  "table_markdown": null,
+                  "sub_parts": [],
+                  "is_or_choice": false,
+                  "page_ref": "mtech-aids-dual-sem4_2022-23_end.pdf#p1",
+                  "repeat_of": [],
+                  "confidence": 0.9
+                },
+                {
+                  "id": "python-programming-mst2-2023-24-q5",
+                  "exam": "mst2-2023-24",
+                  "text": "What is a list? Given a list, $l=[1,2,3,4,5]$, write instructions for the following tasks,",
+                  "marks": 5.0,
+                  "has_table": false,
+                  "table_markdown": null,
+                  "sub_parts": [
+                    "a. Set the third element to 100",
+                    "b. Insert 200 at the second index.",
+                    "c. Append 300 to the list",
+                    "d. Remove the fourth element from the list",
+                    "e. Sort the list",
+                    "f. Reverse the list."
+                  ],
+                  "is_or_choice": false,
+                  "page_ref": "mtech-aids-dual-sem4_2023-24_mst2.pdf#p2",
+                  "repeat_of": [],
+                  "confidence": 0.9
                 }
               ],
               "quiz": []
@@ -3952,16 +4077,243 @@
         },
         {
           "id": "python-programming-u3",
-          "name": "Numerical Computing with NumPy",
+          "name": "Functions and OOP",
           "from_syllabus": false,
           "blind_spot": false,
           "topics": [
             {
-              "id": "python-programming-u3-t3",
-              "name": "Array Attributes and Indexing",
+              "id": "python-programming-u3-t1",
+              "name": "User Defined Functions",
               "exams_count": 2,
+              "is_repeat": true,
+              "total_marks": 7,
+              "questions": [
+                {
+                  "id": "python-programming-mst2-2023-24-q4",
+                  "exam": "mst2-2023-24",
+                  "text": "Write a function that takes a list of words and returns the length of the longest one.",
+                  "marks": 5.0,
+                  "has_table": false,
+                  "table_markdown": null,
+                  "sub_parts": [],
+                  "is_or_choice": false,
+                  "page_ref": "mtech-aids-dual-sem4_2023-24_mst2.pdf#p2",
+                  "repeat_of": [],
+                  "confidence": 0.9
+                },
+                {
+                  "id": "python-programming-end-2025-26-sem5-q2",
+                  "exam": "end-2025-26-sem5",
+                  "text": "What is a lambda function? Write one example using lambda.",
+                  "marks": 2.0,
+                  "has_table": false,
+                  "table_markdown": null,
+                  "sub_parts": [],
+                  "is_or_choice": false,
+                  "page_ref": "mtech-aids-dual-sem4_2025-26-sem5_end.pdf#p1",
+                  "repeat_of": [],
+                  "confidence": 0.9
+                }
+              ],
+              "quiz": []
+            },
+            {
+              "id": "python-programming-u3-t2",
+              "name": "Modules and Packages",
+              "exams_count": 1,
+              "is_repeat": false,
+              "total_marks": 0,
+              "questions": [
+                {
+                  "id": "python-programming-mst2-2025-26-sem5-q4",
+                  "exam": "mst2-2025-26-sem5",
+                  "text": "what is a Modules and a Package in Python? Explain their differences and advantages (Two).",
+                  "marks": null,
+                  "has_table": false,
+                  "table_markdown": null,
+                  "sub_parts": [],
+                  "is_or_choice": false,
+                  "page_ref": "mtech-aids-dual-sem4_2025-26-sem5_mst2.pdf#p1",
+                  "repeat_of": [],
+                  "confidence": 0.9
+                },
+                {
+                  "id": "python-programming-mst2-2025-26-sem5-q5",
+                  "exam": "mst2-2025-26-sem5",
+                  "text": "Create a package named bank with two modules: account.py and loan.py. Each module should have a function to display details. Write a main program to import and use these modules and call their functions.",
+                  "marks": null,
+                  "has_table": false,
+                  "table_markdown": null,
+                  "sub_parts": [],
+                  "is_or_choice": false,
+                  "page_ref": "mtech-aids-dual-sem4_2025-26-sem5_mst2.pdf#p1",
+                  "repeat_of": [],
+                  "confidence": 0.9
+                }
+              ],
+              "quiz": []
+            },
+            {
+              "id": "python-programming-u3-t3",
+              "name": "OOP Concepts",
+              "exams_count": 1,
+              "is_repeat": false,
+              "total_marks": 0,
+              "questions": [
+                {
+                  "id": "python-programming-mst2-2025-26-sem5-q1",
+                  "exam": "mst2-2025-26-sem5",
+                  "text": "what is Object-Oriented Programming (OOP)? Define its main features.",
+                  "marks": null,
+                  "has_table": false,
+                  "table_markdown": null,
+                  "sub_parts": [],
+                  "is_or_choice": false,
+                  "page_ref": "mtech-aids-dual-sem4_2025-26-sem5_mst2.pdf#p1",
+                  "repeat_of": [],
+                  "confidence": 0.9
+                },
+                {
+                  "id": "python-programming-mst2-2025-26-sem5-q2",
+                  "exam": "mst2-2025-26-sem5",
+                  "text": "Define a class Student with attributes name and marks. Create a constructor to initialize them and a method to display details. Also, create a destructor that prints \"Object destroyed\".",
+                  "marks": null,
+                  "has_table": false,
+                  "table_markdown": null,
+                  "sub_parts": [],
+                  "is_or_choice": false,
+                  "page_ref": "mtech-aids-dual-sem4_2025-26-sem5_mst2.pdf#p1",
+                  "repeat_of": [],
+                  "confidence": 0.9
+                },
+                {
+                  "id": "python-programming-mst2-2025-26-sem5-q6",
+                  "exam": "mst2-2025-26-sem5",
+                  "text": "what is Inheritance in python? Explain type of inheritance with example.",
+                  "marks": null,
+                  "has_table": false,
+                  "table_markdown": null,
+                  "sub_parts": [],
+                  "is_or_choice": false,
+                  "page_ref": "mtech-aids-dual-sem4_2025-26-sem5_mst2.pdf#p1",
+                  "repeat_of": [],
+                  "confidence": 0.8
+                }
+              ],
+              "quiz": []
+            }
+          ],
+          "fog_topics": []
+        },
+        {
+          "id": "python-programming-u4",
+          "name": "File and Error Handling",
+          "from_syllabus": false,
+          "blind_spot": false,
+          "topics": [
+            {
+              "id": "python-programming-u4-t1",
+              "name": "File Handling",
+              "exams_count": 2,
+              "is_repeat": true,
+              "total_marks": 5,
+              "questions": [
+                {
+                  "id": "python-programming-mst2-2025-26-sem5-q3",
+                  "exam": "mst2-2025-26-sem5",
+                  "text": "what is File Handling in Python? Explain different file modes and File Object Methods used in Python.",
+                  "marks": null,
+                  "has_table": false,
+                  "table_markdown": null,
+                  "sub_parts": [],
+                  "is_or_choice": false,
+                  "page_ref": "mtech-aids-dual-sem4_2025-26-sem5_mst2.pdf#p1",
+                  "repeat_of": [],
+                  "confidence": 0.9
+                },
+                {
+                  "id": "python-programming-end-2025-26-sem5-q11",
+                  "exam": "end-2025-26-sem5",
+                  "text": "Explain file handling in Python. Differentiate between text and binary files and explain the different file modes (r, w, a, rb, wb) with an example.",
+                  "marks": 5.0,
+                  "has_table": false,
+                  "table_markdown": null,
+                  "sub_parts": [],
+                  "is_or_choice": false,
+                  "page_ref": "mtech-aids-dual-sem4_2025-26-sem5_end.pdf#p1",
+                  "repeat_of": [
+                    {
+                      "id": "python-programming-mst2-2025-26-sem5-q3",
+                      "type": "same-topic",
+                      "similarity": 0.779
+                    }
+                  ],
+                  "confidence": 0.9
+                }
+              ],
+              "quiz": []
+            },
+            {
+              "id": "python-programming-u4-t2",
+              "name": "Exception Handling",
+              "exams_count": 1,
               "is_repeat": false,
               "total_marks": 10,
+              "questions": [
+                {
+                  "id": "python-programming-end-2025-26-sem5-q13",
+                  "exam": "end-2025-26-sem5",
+                  "text": "B) What is exception handling in Python. Differentiate between try-except, try- except-else, and try- except-finally.",
+                  "marks": 10.0,
+                  "has_table": false,
+                  "table_markdown": null,
+                  "sub_parts": [],
+                  "is_or_choice": false,
+                  "page_ref": "mtech-aids-dual-sem4_2025-26-sem5_end.pdf#p1",
+                  "repeat_of": [],
+                  "confidence": 0.8
+                }
+              ],
+              "quiz": []
+            },
+            {
+              "id": "python-programming-u4-t3",
+              "name": "Large Dataset Storage",
+              "exams_count": 1,
+              "is_repeat": false,
+              "total_marks": 2,
+              "questions": [
+                {
+                  "id": "python-programming-end-2025-26-sem5-q4",
+                  "exam": "end-2025-26-sem5",
+                  "text": "What is an HDF5 file? Explain its advantages for storing large datasets.",
+                  "marks": 2.0,
+                  "has_table": false,
+                  "table_markdown": null,
+                  "sub_parts": [],
+                  "is_or_choice": false,
+                  "page_ref": "mtech-aids-dual-sem4_2025-26-sem5_end.pdf#p1",
+                  "repeat_of": [],
+                  "confidence": 0.9
+                }
+              ],
+              "quiz": []
+            }
+          ],
+          "fog_topics": []
+        },
+        {
+          "id": "python-programming-u5",
+          "name": "NumPy for Computing",
+          "from_syllabus": false,
+          "blind_spot": false,
+          "topics": [
+            {
+              "id": "python-programming-u5-t1",
+              "name": "NumPy Array Basics",
+              "exams_count": 3,
+              "is_repeat": true,
+              "total_marks": 22,
               "questions": [
                 {
                   "id": "python-programming-end-2022-23-q9",
@@ -3990,10 +4342,23 @@
                   "confidence": 0.9
                 },
                 {
-                  "id": "python-programming-mst2-2023-24-q11",
+                  "id": "python-programming-mst2-2023-24-q14",
                   "exam": "mst2-2023-24",
-                  "text": "A $3 * 4$ matrix will have how many elements.",
+                  "text": "Numpy arrays can be created from .........\na) Python list b)Python tuples c) Individual integers d) All of these",
                   "marks": null,
+                  "has_table": false,
+                  "table_markdown": null,
+                  "sub_parts": [],
+                  "is_or_choice": false,
+                  "page_ref": "mtech-aids-dual-sem4_2023-24_mst2.pdf#p3",
+                  "repeat_of": [],
+                  "confidence": 0.9
+                },
+                {
+                  "id": "python-programming-mst2-2023-24-q15",
+                  "exam": "mst2-2023-24",
+                  "text": "What is NumPy? How do you create a NumPy array?",
+                  "marks": 5.0,
                   "has_table": false,
                   "table_markdown": null,
                   "sub_parts": [],
@@ -4014,21 +4379,100 @@
                   "page_ref": "mtech-aids-dual-sem4_2023-24_mst2.pdf#p3",
                   "repeat_of": [],
                   "confidence": 0.9
+                },
+                {
+                  "id": "python-programming-end-2025-26-sem5-q1",
+                  "exam": "end-2025-26-sem5",
+                  "text": "Name two Python modules used for Data visualization and create a 1D NumPy array of numbers 1 to 9 and reshape it into a 3x3 array.",
+                  "marks": 2.0,
+                  "has_table": false,
+                  "table_markdown": null,
+                  "sub_parts": [],
+                  "is_or_choice": false,
+                  "page_ref": "mtech-aids-dual-sem4_2025-26-sem5_end.pdf#p1",
+                  "repeat_of": [
+                    {
+                      "id": "python-programming-mst2-2023-24-q14",
+                      "type": "same-topic",
+                      "similarity": 0.606
+                    },
+                    {
+                      "id": "python-programming-mst2-2023-24-q15",
+                      "type": "same-topic",
+                      "similarity": 0.673
+                    }
+                  ],
+                  "confidence": 0.9
+                },
+                {
+                  "id": "python-programming-end-2025-26-sem5-q8",
+                  "exam": "end-2025-26-sem5",
+                  "text": "Explain NumPy arrays in Python. Differentiate between 1D, 2D, and N- dimensional arrays. Explain array operations, slicing, reshaping and concatenation with examples.",
+                  "marks": 5.0,
+                  "has_table": false,
+                  "table_markdown": null,
+                  "sub_parts": [],
+                  "is_or_choice": false,
+                  "page_ref": "mtech-aids-dual-sem4_2025-26-sem5_end.pdf#p1",
+                  "repeat_of": [
+                    {
+                      "id": "python-programming-mst2-2023-24-q10",
+                      "type": "same-topic",
+                      "similarity": 0.611
+                    },
+                    {
+                      "id": "python-programming-mst2-2023-24-q14",
+                      "type": "same-topic",
+                      "similarity": 0.685
+                    },
+                    {
+                      "id": "python-programming-mst2-2023-24-q15",
+                      "type": "same-topic",
+                      "similarity": 0.776
+                    }
+                  ],
+                  "confidence": 0.9
                 }
               ],
               "quiz": []
             },
             {
-              "id": "python-programming-u3-t2",
-              "name": "Array Creation",
+              "id": "python-programming-u5-t2",
+              "name": "Array Manipulation",
               "exams_count": 1,
               "is_repeat": false,
               "total_marks": 10,
               "questions": [
                 {
+                  "id": "python-programming-mst2-2023-24-q11",
+                  "exam": "mst2-2023-24",
+                  "text": "A $3 * 4$ matrix will have how many elements.",
+                  "marks": null,
+                  "has_table": false,
+                  "table_markdown": null,
+                  "sub_parts": [],
+                  "is_or_choice": false,
+                  "page_ref": "mtech-aids-dual-sem4_2023-24_mst2.pdf#p3",
+                  "repeat_of": [],
+                  "confidence": 0.9
+                },
+                {
                   "id": "python-programming-mst2-2023-24-q12",
                   "exam": "mst2-2023-24",
                   "text": "which function(s) is used to create arrays of evenly spaced values.",
+                  "marks": null,
+                  "has_table": false,
+                  "table_markdown": null,
+                  "sub_parts": [],
+                  "is_or_choice": false,
+                  "page_ref": "mtech-aids-dual-sem4_2023-24_mst2.pdf#p3",
+                  "repeat_of": [],
+                  "confidence": 0.9
+                },
+                {
+                  "id": "python-programming-mst2-2023-24-q13",
+                  "exam": "mst2-2023-24",
+                  "text": "When joining arrays, which function must have same dimension.\na)np.concatenate() b)np.vstack() c)np.hstack() d) All of these.",
                   "marks": null,
                   "has_table": false,
                   "table_markdown": null,
@@ -4068,60 +4512,24 @@
               "quiz": []
             },
             {
-              "id": "python-programming-u3-t1",
-              "name": "NumPy Basics",
+              "id": "python-programming-u5-t3",
+              "name": "Linear Algebra",
               "exams_count": 1,
               "is_repeat": false,
-              "total_marks": 5,
+              "total_marks": 10,
               "questions": [
                 {
-                  "id": "python-programming-mst2-2023-24-q14",
-                  "exam": "mst2-2023-24",
-                  "text": "Numpy arrays can be created from .........\na) Python list b)Python tuples c) Individual integers d) All of these",
-                  "marks": null,
+                  "id": "python-programming-end-2025-26-sem5-q18",
+                  "exam": "end-2025-26-sem5",
+                  "text": "A) Explain vectors and matrices in NumPy. Discuss common operations vector addition, dot product, matrix multiplication, inverse, transpose, and determinant.",
+                  "marks": 10.0,
                   "has_table": false,
                   "table_markdown": null,
                   "sub_parts": [],
                   "is_or_choice": false,
-                  "page_ref": "mtech-aids-dual-sem4_2023-24_mst2.pdf#p3",
+                  "page_ref": "mtech-aids-dual-sem4_2025-26-sem5_end.pdf#p1",
                   "repeat_of": [],
-                  "confidence": 0.9
-                },
-                {
-                  "id": "python-programming-mst2-2023-24-q15",
-                  "exam": "mst2-2023-24",
-                  "text": "What is NumPy? How do you create a NumPy array?",
-                  "marks": 5.0,
-                  "has_table": false,
-                  "table_markdown": null,
-                  "sub_parts": [],
-                  "is_or_choice": false,
-                  "page_ref": "mtech-aids-dual-sem4_2023-24_mst2.pdf#p3",
-                  "repeat_of": [],
-                  "confidence": 0.9
-                }
-              ],
-              "quiz": []
-            },
-            {
-              "id": "python-programming-u3-t4",
-              "name": "Array Manipulation",
-              "exams_count": 1,
-              "is_repeat": false,
-              "total_marks": 0,
-              "questions": [
-                {
-                  "id": "python-programming-mst2-2023-24-q13",
-                  "exam": "mst2-2023-24",
-                  "text": "When joining arrays, which function must have same dimension.\na)np.concatenate() b)np.vstack() c)np.hstack() d) All of these.",
-                  "marks": null,
-                  "has_table": false,
-                  "table_markdown": null,
-                  "sub_parts": [],
-                  "is_or_choice": false,
-                  "page_ref": "mtech-aids-dual-sem4_2023-24_mst2.pdf#p3",
-                  "repeat_of": [],
-                  "confidence": 0.9
+                  "confidence": 0.8
                 }
               ],
               "quiz": []
@@ -4130,13 +4538,136 @@
           "fog_topics": []
         },
         {
-          "id": "python-programming-u4",
-          "name": "Data Analysis with Pandas",
+          "id": "python-programming-u6",
+          "name": "Pandas and Visualization",
           "from_syllabus": false,
           "blind_spot": true,
           "topics": [
             {
-              "id": "python-programming-u4-t1",
+              "id": "python-programming-u6-t3",
+              "name": "Data Visualization",
+              "exams_count": 2,
+              "is_repeat": true,
+              "total_marks": 30,
+              "questions": [
+                {
+                  "id": "python-programming-end-2022-23-q7",
+                  "exam": "end-2022-23",
+                  "text": "Why is data visualization considered essential in decision-making processes for organizations or businesses?",
+                  "marks": 10.0,
+                  "has_table": false,
+                  "table_markdown": null,
+                  "sub_parts": [],
+                  "is_or_choice": false,
+                  "page_ref": "mtech-aids-dual-sem4_2022-23_end.pdf#p1",
+                  "repeat_of": [],
+                  "confidence": 0.8
+                },
+                {
+                  "id": "python-programming-end-2022-23-q8",
+                  "exam": "end-2022-23",
+                  "text": "Describe the process of customizing plots using Matplotlib. Provide examples of different customization options mentioned in the text and explain their effects on the resulting plot.",
+                  "marks": 10.0,
+                  "has_table": false,
+                  "table_markdown": null,
+                  "sub_parts": [],
+                  "is_or_choice": false,
+                  "page_ref": "mtech-aids-dual-sem4_2022-23_end.pdf#p1",
+                  "repeat_of": [],
+                  "confidence": 0.8
+                },
+                {
+                  "id": "python-programming-end-2025-26-sem5-q17",
+                  "exam": "end-2025-26-sem5",
+                  "text": "B) Using Matplotlib, write a Python program to plot a line graph for the following data:\nx = [1, 2, 3, 4, 5]\ny = [10, 20, 15, 25, 30]\nAdding a title, x-axis label, and y-axis label.",
+                  "marks": 10.0,
+                  "has_table": false,
+                  "table_markdown": null,
+                  "sub_parts": [],
+                  "is_or_choice": false,
+                  "page_ref": "mtech-aids-dual-sem4_2025-26-sem5_end.pdf#p1",
+                  "repeat_of": [
+                    {
+                      "id": "python-programming-end-2022-23-q8",
+                      "type": "same-topic",
+                      "similarity": 0.554
+                    }
+                  ],
+                  "confidence": 0.8
+                }
+              ],
+              "quiz": []
+            },
+            {
+              "id": "python-programming-u6-t2",
+              "name": "Pandas DataFrames",
+              "exams_count": 2,
+              "is_repeat": true,
+              "total_marks": 27,
+              "questions": [
+                {
+                  "id": "python-programming-end-2022-23-q11",
+                  "exam": "end-2022-23",
+                  "text": "How can you create a Pandas Data Frame using different approaches? Explain with examples how to create Data Frames from Python dictionaries, lists, and CSV files. Explain head() and tail() method.",
+                  "marks": 10.0,
+                  "has_table": false,
+                  "table_markdown": null,
+                  "sub_parts": [],
+                  "is_or_choice": false,
+                  "page_ref": "mtech-aids-dual-sem4_2022-23_end.pdf#p1",
+                  "repeat_of": [],
+                  "confidence": 0.8
+                },
+                {
+                  "id": "python-programming-end-2025-26-sem5-q10",
+                  "exam": "end-2025-26-sem5",
+                  "text": "Explain how to read and write CSV files in Python using Pandas. Include one advantage and one limitation of using CSV files. Also, write a Python program to read a CSV file named data.csv and display the first 5 rows.",
+                  "marks": 5.0,
+                  "has_table": false,
+                  "table_markdown": null,
+                  "sub_parts": [],
+                  "is_or_choice": false,
+                  "page_ref": "mtech-aids-dual-sem4_2025-26-sem5_end.pdf#p1",
+                  "repeat_of": [
+                    {
+                      "id": "python-programming-end-2022-23-q11",
+                      "type": "same-topic",
+                      "similarity": 0.612
+                    }
+                  ],
+                  "confidence": 0.9
+                },
+                {
+                  "id": "python-programming-end-2025-26-sem5-q15",
+                  "exam": "end-2025-26-sem5",
+                  "text": "B) Explain the difference between merge() and join() in Pandas. Write a Python program to merge two Data Frames on a common column and display the result",
+                  "marks": 10.0,
+                  "has_table": false,
+                  "table_markdown": null,
+                  "sub_parts": [],
+                  "is_or_choice": false,
+                  "page_ref": "mtech-aids-dual-sem4_2025-26-sem5_end.pdf#p1",
+                  "repeat_of": [],
+                  "confidence": 0.8
+                },
+                {
+                  "id": "python-programming-end-2025-26-sem5-q5",
+                  "exam": "end-2025-26-sem5",
+                  "text": "Write the difference between loc[] and iloc[] in Pandas.",
+                  "marks": 2.0,
+                  "has_table": false,
+                  "table_markdown": null,
+                  "sub_parts": [],
+                  "is_or_choice": false,
+                  "page_ref": "mtech-aids-dual-sem4_2025-26-sem5_end.pdf#p1",
+                  "repeat_of": [],
+                  "confidence": 0.9
+                }
+              ],
+              "quiz": []
+            },
+            {
+              "id": "python-programming-u6-t1",
               "name": "Pandas Series",
               "exams_count": 1,
               "is_repeat": false,
@@ -4157,79 +4688,33 @@
                 }
               ],
               "quiz": []
-            },
-            {
-              "id": "python-programming-u4-t2",
-              "name": "Pandas DataFrames",
-              "exams_count": 1,
-              "is_repeat": false,
-              "total_marks": 10,
-              "questions": [
-                {
-                  "id": "python-programming-end-2022-23-q11",
-                  "exam": "end-2022-23",
-                  "text": "How can you create a Pandas Data Frame using different approaches? Explain with examples how to create Data Frames from Python dictionaries, lists, and CSV files. Explain head() and tail() method.",
-                  "marks": 10.0,
-                  "has_table": false,
-                  "table_markdown": null,
-                  "sub_parts": [],
-                  "is_or_choice": false,
-                  "page_ref": "mtech-aids-dual-sem4_2022-23_end.pdf#p1",
-                  "repeat_of": [],
-                  "confidence": 0.8
-                }
-              ],
-              "quiz": []
             }
           ],
           "fog_topics": []
         },
         {
-          "id": "python-programming-u5",
-          "name": "Data Visualization",
+          "id": "python-programming-u7",
+          "name": "Advanced Python",
           "from_syllabus": false,
           "blind_spot": true,
           "topics": [
             {
-              "id": "python-programming-u5-t1",
-              "name": "Visualization Concepts",
+              "id": "python-programming-u7-t1",
+              "name": "Multithreading and Processes",
               "exams_count": 1,
               "is_repeat": false,
               "total_marks": 10,
               "questions": [
                 {
-                  "id": "python-programming-end-2022-23-q7",
-                  "exam": "end-2022-23",
-                  "text": "Why is data visualization considered essential in decision-making processes for organizations or businesses?",
+                  "id": "python-programming-end-2025-26-sem5-q12",
+                  "exam": "end-2025-26-sem5",
+                  "text": "A) Explain Python multithreading. What is the difference between process and thread?",
                   "marks": 10.0,
                   "has_table": false,
                   "table_markdown": null,
                   "sub_parts": [],
                   "is_or_choice": false,
-                  "page_ref": "mtech-aids-dual-sem4_2022-23_end.pdf#p1",
-                  "repeat_of": [],
-                  "confidence": 0.8
-                }
-              ],
-              "quiz": []
-            },
-            {
-              "id": "python-programming-u5-t2",
-              "name": "Matplotlib Customization",
-              "exams_count": 1,
-              "is_repeat": false,
-              "total_marks": 10,
-              "questions": [
-                {
-                  "id": "python-programming-end-2022-23-q8",
-                  "exam": "end-2022-23",
-                  "text": "Describe the process of customizing plots using Matplotlib. Provide examples of different customization options mentioned in the text and explain their effects on the resulting plot.",
-                  "marks": 10.0,
-                  "has_table": false,
-                  "table_markdown": null,
-                  "sub_parts": [],
-                  "is_or_choice": false,
-                  "page_ref": "mtech-aids-dual-sem4_2022-23_end.pdf#p1",
+                  "page_ref": "mtech-aids-dual-sem4_2025-26-sem5_end.pdf#p1",
                   "repeat_of": [],
                   "confidence": 0.8
                 }
@@ -4245,10 +4730,10 @@
   ],
   "unsure": [],
   "stats": {
-    "papers": 22,
-    "questions": 196,
+    "papers": 24,
+    "questions": 221,
     "repeats": 16,
-    "same_topic_links": 16,
+    "same_topic_links": 26,
     "dropped_bleed_through": 0
   },
   "harness": {
@@ -4531,6 +5016,76 @@
         "similarity": 0.799,
         "relation": "near",
         "reason": "Question A contains the requirement of Question B as one of its two parts."
+      },
+      {
+        "a": "python-programming-mst2-2025-26-sem5-q3",
+        "b": "python-programming-end-2025-26-sem5-q11",
+        "similarity": 0.779,
+        "relation": "same-topic",
+        "reason": "Both questions cover the topic of file handling in Python but request different specific sub-details."
+      },
+      {
+        "a": "python-programming-mst2-2023-24-q6",
+        "b": "python-programming-end-2025-26-sem5-q6",
+        "similarity": 0.585,
+        "relation": "same-topic",
+        "reason": "Both questions focus on the properties and behavior of Python tuples."
+      },
+      {
+        "a": "python-programming-mst2-2023-24-q6",
+        "b": "python-programming-end-2025-26-sem5-q7",
+        "similarity": 0.574,
+        "relation": "same-topic",
+        "reason": "Both questions focus on Python tuples, although one is a general comparison and the other is about a specific operation."
+      },
+      {
+        "a": "python-programming-mst2-2023-24-q10",
+        "b": "python-programming-end-2025-26-sem5-q8",
+        "similarity": 0.611,
+        "relation": "same-topic",
+        "reason": "Both questions are centered on the NumPy library in Python."
+      },
+      {
+        "a": "python-programming-mst2-2023-24-q14",
+        "b": "python-programming-end-2025-26-sem5-q1",
+        "similarity": 0.606,
+        "relation": "same-topic",
+        "reason": "Both questions involve the creation and use of NumPy arrays."
+      },
+      {
+        "a": "python-programming-mst2-2023-24-q14",
+        "b": "python-programming-end-2025-26-sem5-q8",
+        "similarity": 0.685,
+        "relation": "same-topic",
+        "reason": "Both questions focus on the topic of NumPy arrays, though they differ significantly in scope and format."
+      },
+      {
+        "a": "python-programming-mst2-2023-24-q15",
+        "b": "python-programming-end-2025-26-sem5-q1",
+        "similarity": 0.673,
+        "relation": "same-topic",
+        "reason": "Both questions involve the use and application of the NumPy library."
+      },
+      {
+        "a": "python-programming-mst2-2023-24-q15",
+        "b": "python-programming-end-2025-26-sem5-q8",
+        "similarity": 0.776,
+        "relation": "same-topic",
+        "reason": "Both questions cover NumPy arrays, but Question B asks for significantly more detail and specific operations than Question A."
+      },
+      {
+        "a": "python-programming-end-2022-23-q8",
+        "b": "python-programming-end-2025-26-sem5-q17",
+        "similarity": 0.554,
+        "relation": "same-topic",
+        "reason": "Both questions focus on customizing plots using Matplotlib, but one asks for a theoretical description while the other asks for a practical implementation."
+      },
+      {
+        "a": "python-programming-end-2022-23-q11",
+        "b": "python-programming-end-2025-26-sem5-q10",
+        "similarity": 0.612,
+        "relation": "same-topic",
+        "reason": "Both questions focus on using the Pandas library to handle data, specifically involving CSV files."
       }
     ],
     "corrections": [
@@ -4587,8 +5142,8 @@
     ],
     "reading_audit": {
       "reader": "Claude Fable 5.2 (second reader), 2026-11-16",
-      "pages": 27,
-      "questions_checked": 196,
+      "pages": 29,
+      "questions_checked": 221,
       "corrected": 5,
       "dropped": 0,
       "missed": 0,
