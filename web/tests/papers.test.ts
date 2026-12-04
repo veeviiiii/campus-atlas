@@ -2,7 +2,21 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { EXAMS, physics } from "./fixture";
-import { cameBackMap, examDate, examKind, examLabels, examsSummary, examWhen, inOrder, isUndated, papersOf, sessionOf, sessionsOf } from "../src/lib/papers";
+import {
+  cameBackMap,
+  examDate,
+  examKind,
+  examLabels,
+  examName,
+  examsSummary,
+  examWhen,
+  inOrder,
+  isUndated,
+  papersOf,
+  sessionOf,
+  sessionsOf,
+  setIn,
+} from "../src/lib/papers";
 
 test("exam dates and kinds", () => {
   assert.equal(examDate("2025-10"), "Oct 2025");
@@ -79,6 +93,41 @@ test("papers with no year printed: no session, a label of their own, listed afte
     papersOf(noYear, s).map((p) => p.exam.id),
     ["end", "mst2", "mst1", "end-undated"], // newest first; the paper with no year goes last
   );
+});
+
+test("a paper set in another semester: its name says so, and it sits in its own half of the session", () => {
+  const moved = [
+    { id: "mst1-2024-25", name: "MST-1", date: "2025-03", session: "2024-25" },
+    { id: "end-2025-26", name: "End Sem", date: "2026-05", session: "2025-26" },
+    { id: "mst2-2025-26-sem5", name: "MST-2", date: "2025-10", session: "2025-26", set_in_semester: 5 },
+    { id: "end-2025-26-sem5", name: "End Sem", date: "2025-12", session: "2025-26", set_in_semester: 5 },
+    { id: "mst1-2025-26", name: "MST-1", date: "2026-02", session: "2025-26" },
+  ];
+  assert.equal(setIn(moved[2]), 5);
+  assert.equal(setIn(moved[0]), null);
+  assert.equal(examName(moved[2]), "MST-2 (Sem 5)");
+  assert.equal(examName(moved[0]), "MST-1");
+  // A Semester 4 pack: Semester 5 (odd) runs July to December, before this semester's own sittings.
+  assert.deepEqual(
+    inOrder(moved).map((e) => e.id),
+    ["mst1-2024-25", "mst2-2025-26-sem5", "end-2025-26-sem5", "mst1-2025-26", "end-2025-26"],
+  );
+  // A Semester 5 pack: a paper set in Semester 6 (even, January to June) comes after its own sittings.
+  // (The other semester always has the other parity: the pipeline refuses the same one.)
+  const odd = [
+    { id: "mst1-2025-26-sem6", name: "MST-1", date: "2026-02", session: "2025-26", set_in_semester: 6 },
+    { id: "end", name: "End Sem", date: "2025-12", session: "2025-26" },
+    { id: "mst1", name: "MST-1", date: "2025-09", session: "2025-26" },
+  ];
+  assert.deepEqual(
+    inOrder(odd).map((e) => e.id),
+    ["mst1", "end", "mst1-2025-26-sem6"],
+  );
+  assert.equal(examLabels(moved)["end-2025-26-sem5"], "End Sem 2025-26 (Sem 5)");
+  assert.equal(examLabels(moved)["end-2025-26"], "End Sem 2025-26");
+  const oneYear = moved.filter((e) => e.id.endsWith("-sem5"));
+  assert.deepEqual(examLabels(oneYear), { "mst2-2025-26-sem5": "MST-2 (Sem 5)", "end-2025-26-sem5": "End Sem (Sem 5)" });
+  assert.equal(examsSummary(oneYear), "MST-2 (Sem 5) Oct 2025 · End Sem (Sem 5) Dec 2025");
 });
 
 test("papers: newest first, questions in the order printed on the paper", () => {

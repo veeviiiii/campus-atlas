@@ -18,6 +18,7 @@ import {
   placedQuestions,
   sessionOf,
   sessionsOf,
+  setIn,
   subjectExams,
   type Exam,
 } from "@/lib/papers";
@@ -48,11 +49,12 @@ interface Props {
   collegeId: string;
   exams: Exam[];
   subject: Subject;
+  semester: number; // the pack's
 }
 
 /** A subject's page: every paper in order (newest first, filter by year), its topics ranked by how often
  *  they were asked (only listed when the subject has too few papers to rank), and its marks by unit. */
-export default function SubjectView({ collegeId, exams, subject }: Props) {
+export default function SubjectView({ collegeId, exams, subject, semester }: Props) {
   const [tab, setTab] = useState<Tab>("papers");
   const [year, setYear] = useState<string | null>(null); // null = all years, NO_YEAR = the papers with none
   const [openTopic, setOpenTopic] = useState<string | null>(null);
@@ -154,9 +156,16 @@ export default function SubjectView({ collegeId, exams, subject }: Props) {
               <summary>
                 <span className="paper-title">
                   {p.exam.name} <em>{examWhen(p.exam)}</em>
+                  {setIn(p.exam) !== null && <small className="set-in">Sem {setIn(p.exam)} paper</small>}
                 </span>
                 <span className="mono">{p.questions.length} questions</span>
               </summary>
+              {setIn(p.exam) !== null && (
+                <p className="note">
+                  Set as a Semester {setIn(p.exam)} paper, when the syllabus had {subject.name} there. It is a Semester {semester}{" "}
+                  subject now.
+                </p>
+              )}
               <div className="mono paper-pages">
                 Original paper:{" "}
                 {p.pages.map((ref) => (

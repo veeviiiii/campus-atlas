@@ -6,7 +6,7 @@ import CourseView from "@/components/CourseView";
 import { courseOf } from "@/lib/catalog";
 import { findEntry, loadPacks } from "@/lib/packs";
 import { courseHref, programmeHref } from "@/lib/paths";
-import { examsSummary, examWhen, inOrder, isUndated, noYear, sessionOf, sessionsOf } from "@/lib/papers";
+import { examName, examsSummary, examWhen, inOrder, isUndated, noYear, sessionOf, sessionsOf } from "@/lib/papers";
 
 type Params = { college: string; pack: string };
 
@@ -60,7 +60,7 @@ export default async function CoursePage({ params }: { params: Promise<Params> }
                   {s} ·{" "}
                   {exams
                     .filter((e) => sessionOf(e) === s)
-                    .map((e) => e.name)
+                    .map(examName)
                     .join(", ")}
                 </span>
               ))
@@ -68,7 +68,7 @@ export default async function CoursePage({ params }: { params: Promise<Params> }
                 .filter((e) => !isUndated(e))
                 .map((e) => (
                   <span key={e.id} className="chip">
-                    {e.name} · {examWhen(e)}
+                    {examName(e)} · {examWhen(e)}
                   </span>
                 ))}
           {exams.some(isUndated) && (
