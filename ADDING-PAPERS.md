@@ -362,6 +362,34 @@ Same folder, same manifest. One pack holds every year:
 
 The subject page then shows year chips (All years, 2025-26, 2024-25), and Likely topics counts every year.
 
+## A subject the syllabus moved to another semester
+
+A subject goes where the current syllabus has it, with all its papers. Python Programming was a
+Semester 5 subject in 2025-26 and is Semester 4 now, so its 2025-26 papers are in the Semester 4 pack:
+
+1. Copy those pages into PDFs of their own in the new semester's folder (for example with PyMuPDF's
+   `insert_pdf`, which copies a page without re-encoding it), named with both semesters:
+   `mtech-aids-dual-sem4_2025-26-sem5_end.pdf`.
+2. In the new semester's manifest add the exams with `set_in_semester` and the old semester in the id:
+   ```yaml
+   - {id: end-2025-26-sem5, name: End Sem, date: "2025-12", session: "2025-26", set_in_semester: 5}
+   ```
+   The subject keeps one id in both semesters (`python-programming`). Only a move between an odd and
+   an even semester is supported (`intake check` refuses Semester 5 papers in a Semester 3 manifest):
+   their sittings fall in different halves of the year, which is how the pack orders them.
+3. In the old semester's manifest mark those pages `{page: 3, skip: "Python Programming: in the Semester 4
+   manifest"}` and remove the subject. In `corrections.yaml`, move the pages' `audited_pages` and any
+   `corrections` or `missed` entries on them to the new folder, with the new page refs
+   (`..._2025-26_end.pdf#p3` becomes `..._2025-26-sem5_end.pdf#p1`).
+4. Delete the old page photos, `packs/<college>/pages/<old file>_p<N>.jpg` (`git rm`): a build never
+   deletes a photo, and only the new names are linked from now on.
+5. `intake check` both, then build both packs. The questions come from the cache; the topic grouping
+   and the repeat check call the model again. Add a redirect for the old subject address in
+   `web/vercel.json` (`npm test` checks that it leads to a subject page).
+
+The site labels those papers "MST-2 (Sem 5)" and says they were set when the syllabus had the subject in
+that semester.
+
 ## A course that is not on the list
 
 The 30 courses come from DAVV's CUET (UG) brochure. For another programme (for example a

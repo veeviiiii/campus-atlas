@@ -42,8 +42,10 @@ to navigate.
    first year added, <kind>-<session> such as mst1-2024-25 for every other year; year chips on the
    Papers tab; a date is just the year when no paper prints the month; a paper that prints no year
    goes in <kind>-undated (end-undated-2 for a second one of the same subject), date and session
-   null, shown under "Year not printed" and never placed before or after another paper); collect
-   older papers from seniors. <- current
+   null, shown under "Year not printed" and never placed before or after another paper; a subject
+   the syllabus moved keeps all its papers in the semester it is in now, the older ones with
+   set_in_semester and ids like end-2025-26-sem5, shown as "End Sem (Sem 5)"); collect older
+   papers from seniors. <- current
 3. Community: sign-in, PYQ uploads into a review queue (an admin approves, then the pipeline runs),
    notes exchange. Papers come in on /upload/ (piece A, below) or through a Google Form owned by the maintainer (link in
    web/src/lib/site.ts, shown on /send/); the maintainer runs the pipeline on the uploads
@@ -68,7 +70,10 @@ Ask before starting a new phase. Ask before adding a backend, auth or any paid s
 Path: data/raw/davv-sdsf/mtech-aids-dual/sem<N>/ — PDFs of phone photos plus one manifest.yaml per
 semester (page -> subject/exam, human ground truth). Sem 1: 2025-26 (MST-1 Oct 2025, MST-2 Dec 2025,
 End Sem Jan 2026, 7 subjects) and 2022-23 (MST-1/2/3, End Sem). Sem 2: one Physics-II test. Sem 4:
-2024-25, 2023-24 and one 2022-23 End Sem. Sem 5: 2025-26 and 2024-25. Sem 7: 2025-26 mid-sems. Each
+2024-25, 2023-24, one 2022-23 End Sem, and the 2025-26 Python Programming MST-2 and End Sem, set in
+Sem 5 when batch 2023-28 took Python there (the current syllabus has it in Sem 4; their pages are
+skipped in the Sem 5 manifest).
+Sem 5: 2025-26 and 2024-25. Sem 7: 2025-26 mid-sems. Each
 manifest notes the papers still held back because they print no test number or subject (or no
 year, from before papers with no year could go in as <kind>-undated).
 The PDFs stay local (gitignored); every page is public as a photo in packs/<college>/pages/.
@@ -126,7 +131,8 @@ C. web/ (Next.js 16 App Router, static export, TypeScript, Tailwind v4, KaTeX; p
    preview: the home hero with the home page's numbers, in the winter look from 20 November to 6 January
    by India's date on the day of the build; its address carries a version (lib/og.ts) so apps fetch it
    again; python scripts/og-art.py re-takes its planet and tree from the built site). Deploy: Vercel, project Root Directory web (Next.js
-   preset; the build reads ../packs and ../catalog). Live: https://campus-atlas.vercel.app
+   preset; the build reads ../packs and ../catalog; web/vercel.json holds redirects for addresses that
+moved, such as the old Sem 5 Python page). Live: https://campus-atlas.vercel.app
    Design: keep the current look (dark theme, lime/violet palette, Space Grotesk / Inter / Plex Mono,
    pixel accents). Must stay readable on a phone. Every colour has a name at the top of
    web/src/app/globals.css (the canvas planets take theirs from web/src/lib/colors.ts): use the names,
@@ -144,8 +150,9 @@ D. Tests (no API key, no model calls): `python -m unittest discover -s pipeline/
    (needs its keys in web/.env.test.local; skipped without them, never part of CI).
    .github/workflows/check.yml runs both on pushes to main and on pull requests.
 
-Pack schema 1.2 (packs/<college>/<course>-sem<N>.json, all years): college, course, sources.exams
-[{id, name, date, session}] (date and session null for a paper with no year printed), subjects[] -> units[] (blind_spot) -> topics[] (exams_count, is_repeat, total_marks,
+Pack schema 1.3 (packs/<college>/<course>-sem<N>.json, all years): college, course, sources.exams
+[{id, name, date, session, set_in_semester?}] (date and session null for a paper with no year printed;
+set_in_semester only for a paper set in another semester), subjects[] -> units[] (blind_spot) -> topics[] (exams_count, is_repeat, total_marks,
 questions[] with id, exam, text, marks, has_table, table_markdown, sub_parts, page_ref,
 repeat_of [{id, type: exact|near|same-topic}], confidence), unsure[], stats, harness (models, eval).
 Full reference: skills/pyq-atlas/references/pack-schema.md. Page photos: packs/<college>/pages/*.jpg.
