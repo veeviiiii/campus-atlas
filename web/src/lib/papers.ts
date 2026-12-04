@@ -32,6 +32,18 @@ export function examWhen(exam: Exam): string {
   return exam.date ? examDate(exam.date) : noYear(exam);
 }
 
+/** The other semester this paper was set in (schema 1.3+): a Semester 5 Python paper kept with Semester 4
+ *  after the syllabus moved the subject. null for the semester's own papers. */
+export function setIn(exam: Exam): number | null {
+  return exam.set_in_semester ?? null;
+}
+
+/** "MST-2", or "MST-2 (Sem 5)" for a paper set in another semester. */
+export function examName(exam: Exam): string {
+  const n = setIn(exam);
+  return n ? `${exam.name} (Sem ${n})` : exam.name;
+}
+
 /** "end-2024-25" -> "end". */
 export function examKind(examId: string): string {
   return examId.split("-")[0];
@@ -53,12 +65,21 @@ export function sessionsOf(exams: Exam[]): string[] {
 }
 
 /** Oldest first: by session, then MST-1, MST-2, MST-3, End Sem (a date may be only the year). Papers with
- *  no year printed come first, but only to have a fixed place: nothing reads that as "older". */
+ *  no year printed come first, but only to have a fixed place: nothing reads that as "older". Within a
+ *  session, a paper set in another semester comes before the semester's own sittings when that semester is
+ *  odd (July to December), after them when it is even (January to June): the pipeline's rule too
+ *  (half_of in pipeline/manifest.py), which refuses a paper from a semester of the same parity as the
+ *  pack's, so this never needs the pack's own semester. */
 export function inOrder(exams: Exam[]): Exam[] {
   const kind = (e: Exam) => KINDS.indexOf(examKind(e.id));
+  const half = (e: Exam) => {
+    const n = setIn(e);
+    return n === null ? 1 : n % 2 ? 0 : 2;
+  };
   return [...exams].sort(
     (a, b) =>
       (sessionOf(a) ?? "").localeCompare(sessionOf(b) ?? "") ||
+      half(a) - half(b) ||
       kind(a) - kind(b) ||
       (a.date ?? "").localeCompare(b.date ?? "") ||
       noYear(a).localeCompare(noYear(b)),
@@ -66,10 +87,13 @@ export function inOrder(exams: Exam[]): Exam[] {
 }
 
 /** Exam id -> "MST-2", or "MST-2 2024-25" when the pack has several years; "End Sem, no year" for a
- *  paper with no year printed. */
+ *  paper with no year printed; "MST-2 2025-26 (Sem 5)" for a paper set in another semester. */
 export function examLabels(exams: Exam[]): Record<string, string> {
   const several = sessionsOf(exams).length > 1;
-  return Object.fromEntries(exams.map((e) => [e.id, isUndated(e) ? `${e.name}, ${noYear(e)}` : several ? `${e.name} ${sessionOf(e)}` : e.name]));
+  const other = (e: Exam) => (setIn(e) ? ` (Sem ${setIn(e)})` : "");
+  return Object.fromEntries(
+    exams.map((e) => [e.id, isUndated(e) ? `${e.name}, ${noYear(e)}` : several ? `${e.name} ${sessionOf(e)}${other(e)}` : examName(e)]),
+  );
 }
 
 /** For a course card: "MST-1 Oct 2025 · MST-2 Dec 2025 · ..." for one year, "2025-26 · 2024-25" for
@@ -79,7 +103,7 @@ export function examsSummary(exams: Exam[]): string {
   const undated = exams.filter(isUndated).length;
   if (sessions.length > 1) return [...sessions, undated ? `${undated} with no year` : ""].filter(Boolean).join(" · ");
   return inOrder(exams)
-    .map((x) => (isUndated(x) ? `${x.name}, ${noYear(x)}` : `${x.name} ${examDate(x.date)}`))
+    .map((x) => (isUndated(x) ? `${x.name}, ${noYear(x)}` : `${examName(x)} ${examDate(x.date)}`))
     .join(" · ");
 }
 

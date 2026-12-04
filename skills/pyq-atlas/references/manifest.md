@@ -35,6 +35,15 @@ Rules:
   Exams are ordered by session, then MST-1, MST-2, MST-3, End Sem.
 - `session` is the academic session (July to June), e.g. `"2024-25"`. If left out it is worked out from
   `date`, so a year-only date needs it.
+- A subject the syllabus moved to another semester keeps its older papers with the semester it is in
+  now. Such a paper's exam says where it was set: `set_in_semester: 5` in the Semester 4 manifest, with
+  the semester in the id (`{id: mst2-2025-26-sem5, name: MST-2, date: "2025-10", session: "2025-26",
+  set_in_semester: 5}`), so it never takes the id of this semester's own sitting that year. It needs a
+  date, and a semester of the other parity (an odd one in an even semester's manifest, or the reverse):
+  within its session it then sorts before this semester's sittings when the other semester is odd (July
+  to December), after them when it is even.
+- `skip: "why"` on a page leaves it out (no subject on that page): for a page that is read in another
+  manifest, such as the moved subject's page in a PDF that also holds this semester's papers.
 - File names must be unique: page photos are named after them in `packs/<college>/pages/`, which all
   courses of the college share. Name new files after the course, year and exam, e.g. `btech-cse-sem3_2024-25_end.pdf`.
 - Every page of every PDF appears once. `page` starts at 1.

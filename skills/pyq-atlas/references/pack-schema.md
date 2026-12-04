@@ -4,7 +4,7 @@ One pack holds every year of one course-semester.
 
 ```jsonc
 {
-  "schema_version": "1.2",
+  "schema_version": "1.3",
   "college": {"id": "davv-sdsf", "name": "...", "city": "Indore", "lat": 22.69, "lng": 75.87},
   "course": {"id": "mtech-aids-dual", "name": "...", "semester": 1},
   "sources": {
@@ -61,6 +61,11 @@ One pack holds every year of one course-semester.
   exams have no place in time. They sort first only so that repeat links have a direction, and
   `is_repeat` counts them only where order cannot matter (two End Sems are two sittings). The site
   lists them under "Year not printed".
+- A paper set in another semester (schema 1.3): its exam has `set_in_semester` (e.g. 5 in a Semester 4
+  pack, when the syllabus moved the subject) and an id ending in `-sem<N>` (`mst2-2025-26-sem5`). Absent
+  for the semester's own papers. In its session it sorts before the pack's own sittings when that
+  semester is odd, after them when it is even (the manifest check only accepts a semester of the other
+  parity than the pack's). The site names it "MST-2 (Sem 5)".
 - `repeat_of` always points back in time (a later question links to an earlier one, possibly from an earlier year).
 - `repeat_of.type`: `exact` | `near` | `same-topic`.
 - `confidence`: 0.9 for a validated extraction, minus 0.1 if it sat at the page edge and needed the

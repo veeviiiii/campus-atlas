@@ -83,7 +83,9 @@ def _session(e: dict) -> str | None:
 def assign_exam_ids(existing: list[dict], wanted: list[tuple[str, str]]) -> dict[tuple[str, str], str]:
     """(session, kind) -> exam id. An exam already in the manifest keeps its id. Otherwise the manifest's
     first year uses the bare kind (mst1, end) and every other year adds its session (end-2024-25). In a
-    manifest with no exams yet, the newest session the desk adds counts as the first year."""
+    manifest with no exams yet, the newest session the desk adds counts as the first year. A paper set in
+    another semester (set_in_semester) is never reused: it is that semester's sitting, not this one's."""
+    existing = [e for e in existing if e.get("set_in_semester") is None]
     plain = {_session(e) for e in existing if e.get("id") in EXAM_KINDS}
     base = max(plain - {None}) if plain - {None} else max((s for s, _ in wanted if not is_slot(s)), default=None)
     ids = {str(e.get("id")) for e in existing}

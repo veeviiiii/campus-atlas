@@ -6,7 +6,7 @@
 // this subject), never over every exam in the pack: a semester's pack often has exams this subject
 // has no paper for. With fewer than MIN_PAPERS papers there is no score at all, only the list.
 
-import { examKind, examLabels, inOrder, isUndated, placedQuestions, sessionOf, sessionsOf, subjectExams, type Exam } from "./papers";
+import { examKind, examLabels, examName, inOrder, isUndated, placedQuestions, sessionOf, sessionsOf, setIn, subjectExams, type Exam } from "./papers";
 import type { Subject, Topic, Unit } from "./types";
 
 /** Fewer papers than this in a subject: its topics are listed, not scored or ranked. */
@@ -48,11 +48,15 @@ export function basedOn(papers: Exam[]): string {
       ? `this subject's ${dated.length} papers from ${sessions[sessions.length - 1]} to ${sessions[0]}${plus}`
       : sessions.length === 1
         ? `${inOrder(dated)
-            .map((e) => e.name)
+            .map(examName)
             .join(", ")} (${sessions[0]})${plus}`
         : `${undated} paper${undated === 1 ? "" : "s"} with no year printed`;
+  // Papers set in another semester, before the syllabus moved the subject here, count too: say so.
+  const elsewhere = papers.filter((e) => setIn(e) !== null);
+  const semesters = [...new Set(elsewhere.map((e) => setIn(e) ?? 0))].sort((a, b) => a - b).join(" and ");
+  const moved = elsewhere.length && sessions.length > 1 ? `, ${elsewhere.length} of them set in Semester ${semesters}` : "";
   const from = sessions.length > 1 ? `${sessions.length} years of papers` : sessions.length === 1 ? "one year of papers" : "papers with no year printed";
-  return `Ranked by how often and how heavily each topic was asked in ${what}. It is a frequency score from ${from}, not a guarantee.`;
+  return `Ranked by how often and how heavily each topic was asked in ${what}${moved}. It is a frequency score from ${from}, not a guarantee.`;
 }
 
 function list(names: string[]): string {
@@ -98,7 +102,7 @@ export function rankTopics(exams: Exam[], subject: Subject): LikelyTopic[] {
         .filter(Boolean)
         .join(", ");
       const reasons = [
-        years > 1 || undated.size ? `Asked in ${asked.length} of ${papers.length} papers (${when}): ${kinds(asked)}` : `Asked in ${list(asked.map((e) => e.name))}`,
+        years > 1 || undated.size ? `Asked in ${asked.length} of ${papers.length} papers (${when}): ${kinds(asked)}` : `Asked in ${list(asked.map(examName))}`,
       ];
       if (topic.is_repeat) {
         const ends = asked.filter((e) => examKind(e.id) === "end");

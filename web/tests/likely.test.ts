@@ -99,6 +99,35 @@ test("a paper with no year counts as an exam, and never as coming before or afte
   assert.match(scoreRule(exams), /20 if it came back in an End Sem,/);
 });
 
+test("papers set in another semester count, and the note says how many", () => {
+  const moved = [
+    { id: "mst1-2024-25", name: "MST-1", date: "2025-03", session: "2024-25" },
+    { id: "end-2024-25", name: "End Sem", date: "2025-05", session: "2024-25" },
+    { id: "mst2-2025-26-sem5", name: "MST-2", date: "2025-10", session: "2025-26", set_in_semester: 5 },
+    { id: "end-2025-26-sem5", name: "End Sem", date: "2025-12", session: "2025-26", set_in_semester: 5 },
+  ];
+  assert.equal(
+    basedOn(moved),
+    "Ranked by how often and how heavily each topic was asked in this subject's 4 papers from 2024-25 to 2025-26, 2 of them set in Semester 5. It is a frequency score from 2 years of papers, not a guarantee.",
+  );
+  assert.equal(
+    basedOn(moved.slice(2)),
+    "Ranked by how often and how heavily each topic was asked in MST-2 (Sem 5), End Sem (Sem 5) (2025-26). It is a frequency score from one year of papers, not a guarantee.",
+  );
+  // One year: the reason names the papers, and a moved one keeps its semester.
+  const oneYear = [
+    { id: "mst2", name: "MST-2", date: "2026-03", session: "2025-26" },
+    { id: "mst2-2025-26-sem5", name: "MST-2", date: "2025-10", session: "2025-26", set_in_semester: 5 },
+  ];
+  const s = physics();
+  const t = s.units[0].topics[0];
+  t.questions = [
+    { ...t.questions[0], id: "physics-mst2-q9", exam: "mst2", repeat_of: [] },
+    { ...t.questions[0], id: "physics-mst2-2025-26-sem5-q9", exam: "mst2-2025-26-sem5", repeat_of: [] },
+  ];
+  assert.equal(rankTopics(oneYear, s).find((r) => r.topic.id === t.id)?.reasons[0], "Asked in MST-2 (Sem 5) and MST-2");
+});
+
 test("the score is described as what it is, never as AI or machine learning", () => {
   const words = [scoreRule(EXAMS), ...rankTopics(EXAMS, physics()).flatMap((t) => t.reasons)].join(" ");
   assert.doesNotMatch(words, /machine learning|\bAI\b|\bML\b|predict/i);

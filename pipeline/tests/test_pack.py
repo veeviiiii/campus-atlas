@@ -1,7 +1,9 @@
+import tempfile
 import unittest
+from pathlib import Path
 
 from pipeline.build_pack import about
-from pipeline.pack import blind_spot, came_back, confidence, topic_marks
+from pipeline.pack import blind_spot, came_back, confidence, export_pages, topic_marks
 
 ORDER = {"mst1-2024-25": 0, "end-2024-25": 1, "mst1": 2, "mst2": 3, "end": 4}
 
@@ -44,6 +46,19 @@ class ReportItems(unittest.TestCase):
         items = [{"page_ref": "e.pdf#p10"}, {"page_ref": "e.pdf#p1"}, {"page_ref": "e.pdf#p9, e.pdf#p10"}]
         self.assertEqual(about(items, {"e.pdf#p1"}), [{"page_ref": "e.pdf#p1"}])
         self.assertEqual(len(about(items, {"e.pdf#p9", "e.pdf#p10"})), 2)
+
+
+class PagePhotos(unittest.TestCase):
+    def test_only_the_manifest_pages_are_published(self):
+        from PIL import Image
+
+        with tempfile.TemporaryDirectory() as tmp:
+            src, dest = Path(tmp, "oriented"), Path(tmp, "pages")
+            src.mkdir()
+            for stem in ("paper_end_p1", "paper_end_p3"):  # p3: from a run before the page was skipped
+                Image.new("RGB", (40, 60), "white").save(src / f"{stem}.png")
+            export_pages(src, dest, {"paper_end_p1", "paper_end_p2"})
+            self.assertEqual(sorted(p.name for p in dest.iterdir()), ["paper_end_p1.jpg"])
 
 
 if __name__ == "__main__":

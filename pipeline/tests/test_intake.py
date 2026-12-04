@@ -132,6 +132,33 @@ class NewAndCheck(IntakeTest):
         for problem in ("[2, 3] not listed", "[4] listed, but the PDF has only 3", "[1] listed twice", "'physics' is not one of the subjects", "continues_previous", "rotation must be"):
             self.assertIn(problem, printed)
 
+    def test_a_skipped_page_needs_its_reason_and_no_subject(self):
+        quiet(intake.new, "bca", 1)
+        make_pdf(self.folder / "bca-sem1_2025-26_end.pdf", 3)
+        quiet(intake.new, "bca", 1)
+        manifest = self.folder / "manifest.yaml"
+        self.fill(manifest)
+        m = yaml.safe_load(manifest.read_text(encoding="utf-8"))
+        m["files"][0]["pages"][1] = {"page": 2, "skip": "in the Semester 4 manifest"}
+        manifest.write_text(yaml.safe_dump(m), encoding="utf-8")
+        ok, printed = quiet(intake.check, manifest)
+        self.assertTrue(ok, printed)  # listed, so not "not listed"
+
+        m["files"][0]["pages"][1] = {"page": 2, "skip": " "}
+        m["files"][0]["pages"][2] = {"page": 3, "skip": "a duplicate photo", "subject": "maths"}
+        manifest.write_text(yaml.safe_dump(m), encoding="utf-8")
+        ok, printed = quiet(intake.check, manifest)
+        self.assertFalse(ok)
+        self.assertIn("page 2: skip needs the reason", printed)
+        self.assertIn("page 3: skipped, so it takes no subject", printed)
+
+        m["files"][0]["pages"][1] = {"page": 2, "skip": "in the Semester 4 manifest"}
+        m["files"][0]["pages"][2] = {"page": 3, "subject": "maths", "continues_previous": True}  # nothing to continue
+        manifest.write_text(yaml.safe_dump(m), encoding="utf-8")
+        ok, printed = quiet(intake.check, manifest)
+        self.assertFalse(ok)
+        self.assertIn("page 3: continues_previous", printed)
+
     def test_two_courses_of_a_school_never_share_a_file_name(self):
         quiet(intake.new, "bca", 1)
         make_pdf(self.folder / "paper.pdf", 1)

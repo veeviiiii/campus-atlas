@@ -10,6 +10,15 @@ An exam's date is "YYYY-MM", or just "YYYY" when the paper does not print the mo
 A paper that prints no year at all is kept too: its exam is "<kind>-undated" (end-undated), with no
 date and no session (both null). A second such paper of the same subject and kind goes in
 "<kind>-undated-2", and so on: two papers of one subject never share an exam.
+
+A paper set in another semester of the course (the syllabus moved its subject here) keeps the sitting
+it was set in: its exam says `set_in_semester: 5` and its id adds that semester, "<kind>-<session>-sem5"
+(mst2-2025-26-sem5), so it never takes the id of this semester's own sitting in that session. Such a
+paper must print its year, and its semester must be odd when this one is even (or the reverse): the
+two then sit in different halves of the year, which is how half_of orders them.
+
+A page listed with `skip: "<why>"` instead of a subject is left out on purpose (it went to another
+manifest, say): it is not read and not in the pack, and its PDF keeps its page numbers.
 """
 
 import difflib
@@ -89,7 +98,11 @@ def session_of(date: str) -> str:
 def check_exams(m: dict) -> None:
     """Give every exam its session (from its date unless the manifest says) and refuse ids the pack builder would misread."""
     ids = [e["id"] for e in m["exams"]]
+    here = (m.get("course") or {}).get("semester")
     for e in m["exams"]:
+        other = e.get("set_in_semester")
+        if other is not None and e.get("date") is None:
+            raise ValueError(f"exam {e['id']!r}: a paper set in another semester needs the year it was set (give it a date)")
         if is_undated(str(e["id"])):  # no year printed: nothing to place it in time
             if e.get("date") is not None or e.get("session") is not None:
                 raise ValueError(f"exam {e['id']!r} is for papers with no year printed: give it date: null and session: null")
@@ -102,6 +115,20 @@ def check_exams(m: dict) -> None:
         if "session" not in e:
             e["session"] = session_of(e["date"])
         kind = exam_kind(e["id"])
+        if other is not None:  # set in another semester of the course: its id says which
+            if not isinstance(other, int) or isinstance(other, bool) or other < 1 or other == here:
+                raise ValueError(f"exam {e['id']!r}: set_in_semester is the other semester the paper was set in, a whole number (not {here}, this one)")
+            if isinstance(here, int) and (other - here) % 2 == 0:
+                # Both sat in the same half of the year, so half_of could not place it among this semester's
+                # own sittings: refused rather than put in the wrong order (repeat links would point the wrong way).
+                raise ValueError(
+                    f"exam {e['id']!r}: semester {other} sits in the same half of the year as semester {here}; "
+                    "only a paper from an odd semester in an even one's manifest (or the reverse) is supported"
+                )
+            want =f"{kind}-{e['session']}-sem{other}"
+            if kind not in EXAM_KINDS or e["id"] != want:
+                raise ValueError(f"exam id {e['id']!r}: a paper set in semester {other} in {e['session']} is {want!r}")
+            continue
         if kind not in EXAM_KINDS or e["id"] not in (kind, f"{kind}-{e['session']}"):
             raise ValueError(f"exam id {e['id']!r}: use mst1 / mst2 / mst3 / end, or add the session for another year (e.g. mst1-{e['session']})")
     if len(set(ids)) != len(ids):
@@ -120,12 +147,21 @@ def undated_number(eid: str) -> int:
     return int(m.group(2) or 1) if m else 0
 
 
+def half_of(e: dict) -> int:
+    """Where a sitting goes within its session: a paper set in another semester comes before this
+    semester's own sittings when that semester is odd (July to December), after them when it is even
+    (January to June). The site's inOrder (web/src/lib/papers.ts) uses the same rule."""
+    other = e.get("set_in_semester")
+    return 1 if other is None else 0 if other % 2 else 2
+
+
 def exam_order(m: dict) -> dict[str, int]:
-    """Exam id -> position in time, oldest first: by session, then MST-1, MST-2, MST-3, End Sem
+    """Exam id -> position in time, oldest first: by session, then the odd semester's sittings before
+    the even one's (only differs for a paper set in another semester), then MST-1, MST-2, MST-3, End Sem
     (dates alone can't order them when a paper prints only the year). Exams with no year printed
     come first. That is only a convention so that repeat links have a direction: nothing may read
     it as "older" (pack.came_back and the site never do)."""
-    ranked = sorted(m["exams"], key=lambda e: (e["session"] or "", EXAM_KINDS.index(exam_kind(e["id"])), e["date"] or "", undated_number(e["id"])))
+    ranked = sorted(m["exams"], key=lambda e: (e["session"] or "", half_of(e), EXAM_KINDS.index(exam_kind(e["id"])), e["date"] or "", undated_number(e["id"])))
     return {e["id"]: i for i, e in enumerate(ranked)}
 
 
@@ -138,6 +174,8 @@ def page_infos(m: dict) -> list[PageInfo]:
     out = []
     for f in m["files"]:
         for p in f["pages"]:
+            if "skip" in p:  # left out on purpose; the reason is in the manifest
+                continue
             out.append(PageInfo(f["file"], f["exam"], p["page"], p["subject"], p.get("rotation"), p.get("continues_previous", False)))
     return out
 

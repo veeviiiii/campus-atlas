@@ -6,10 +6,22 @@ import { useMemo } from "react";
 import MiniPlanet from "./MiniPlanet";
 import { HEAT, SUBJECT_COLORS } from "@/lib/colors";
 import { canRank, rankTopics } from "@/lib/likely";
-import { examDate, inOrder, isUndated, papersOf, sessionsOf } from "@/lib/papers";
+import { examDate, examName, inOrder, isUndated, papersOf, sessionsOf, setIn } from "@/lib/papers";
 import { subjectHref } from "@/lib/paths";
 import { heatOf } from "@/lib/planet";
 import type { PackEntry } from "@/lib/types";
+
+/** "2 of them (Python Programming) were set in Semester 5, when the syllabus had the subject there. ", or "". */
+function movedNote(moved: { subject: string; sem: number | null }[]): string {
+  if (!moved.length) return "";
+  const subjects = [...new Set(moved.map((x) => x.subject))];
+  const sems = [...new Set(moved.map((x) => x.sem))].sort((a, b) => (a ?? 0) - (b ?? 0));
+  const one = subjects.length === 1;
+  return (
+    `${moved.length} of them (${subjects.join(", ")}) ${moved.length === 1 ? "was" : "were"} set in ` +
+    `Semester${sems.length > 1 ? "s" : ""} ${sems.join(" and ")}, when the syllabus had ${one ? "the subject" : "those subjects"} there. `
+  );
+}
 
 /** A course-semester: one card per subject, each with a small planet of its topics. The card is the way in. */
 export default function CourseView({ entry }: { entry: PackEntry }) {
@@ -17,6 +29,10 @@ export default function CourseView({ entry }: { entry: PackEntry }) {
   const exams = pack.sources.exams;
   const sessions = sessionsOf(exams);
   const noYearPapers = pack.subjects.flatMap((s) => papersOf(exams, s)).filter((p) => isUndated(p.exam)).length;
+  // Papers set in another semester, kept here because the syllabus moved their subject (lib/papers.ts setIn).
+  const elsewhere = pack.subjects.flatMap((s) =>
+    papersOf(exams, s).flatMap((p) => (setIn(p.exam) === null ? [] : [{ subject: s.name, sem: setIn(p.exam) }])),
+  );
 
   const subjects = useMemo(
     () =>
@@ -82,10 +98,11 @@ export default function CourseView({ entry }: { entry: PackEntry }) {
           : sessions.length
             ? `: ${inOrder(exams)
                 .filter((e) => !isUndated(e))
-                .map((e) => `${e.name} (${examDate(e.date)})`)
+                .map((e) => `${examName(e)} (${examDate(e.date)})`)
                 .join(", ")}`
             : ""}
         {noYearPapers ? `${sessions.length ? ", and" : ","} ${noYearPapers} with no year printed.` : "."}{" "}
+        {movedNote(elsewhere)}
         {pack.sources.syllabus
           ? `Units named with help from the ${pack.sources.syllabus.batch} syllabus (old).`
           : "No syllabus was used: units and topics are grouped from the questions themselves."}

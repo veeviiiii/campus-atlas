@@ -1,0 +1,15 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "redirects": [
+    {
+      "source": "/c/davv-sdsf/mtech-aids-dual-sem5/python-programming",
+      "destination": "/c/davv-sdsf/mtech-aids-dual-sem4/python-programming/",
+      "permanent": true
+    },
+    {
+      "source": "/c/davv-sdsf/mtech-aids-dual-sem5/python-programming/",
+      "destination": "/c/davv-sdsf/mtech-aids-dual-sem4/python-programming/",
+      "permanent": true
+    }
+  ]
+}

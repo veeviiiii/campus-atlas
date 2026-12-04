@@ -6,10 +6,14 @@
 # were blacked out on five 2024-25 End Sem pages before these PDFs were made; pages that held two
 # papers were split in two.
 #
+# Python Programming is not here: the syllabus has moved it to Semester 4, so its 2025-26 papers (the
+# pages marked skip below) are in the Sem 4 manifest, copied page for page, as papers set in Semester 5.
+#
 # Waiting for the maintainer (not listed here): papers that print no test number. 2025-26: Statistical
-# Inference (a 20-mark test), Python "MID Test", Computer Network "MID Test", and a Data Engineering
-# case study with no header. 2024-25: Software Engineering "Test-I" dated 17/11/24 (after Test-2 on
-# 21-10-2024), Computer Network "MID Test", and a Statistical Inference test with no name.
+# Inference (a 20-mark test), Computer Network "MID Test", and a Data Engineering case study with no
+# header (and a Python "MID Test", noted in the Sem 4 manifest). 2024-25: Software Engineering
+# "Test-I" dated 17/11/24 (after Test-2 on 21-10-2024), Computer Network "MID Test", and a Statistical
+# Inference test with no name.
 
 schema_version: "1.0"
 
@@ -56,9 +60,6 @@ subjects:
   - id: computer-networks
     name: Computer Networks
     aliases: [Computer Network]
-  - id: python-programming
-    name: Python Programming
-    aliases: [Python]
 
 files:
   # ---- 2025-26 (batch 2023-28) ----
@@ -75,7 +76,7 @@ files:
       - {page: 1, subject: computer-networks}      # "MID Test - 2", DS6A-323
       - {page: 2, subject: java-programming}       # "UT-2 Examination, October- 2025"
       - {page: 3, subject: software-engineering}   # "Mid Semester Test II - OCT-2025"
-      - {page: 4, subject: python-programming}     # "MID Test - 2", Python (DS6A-204)
+      - {page: 4, skip: "Python Programming: in the Semester 4 manifest"}  # "MID Test - 2", Python (DS6A-204)
       - {page: 5, subject: soft-computing}         # "Second Class Test"
       - {page: 6, subject: statistical-inference}  # "(MST-II)"
       - {page: 7, subject: data-engineering}       # "Second Internal Test"
@@ -85,7 +86,7 @@ files:
     pages:
       - {page: 1, subject: soft-computing}         # "End Semester Examination - December 2025"
       - {page: 2, subject: statistical-inference}  # V Sem, 3 hours, 60 marks; prints no date
-      - {page: 3, subject: python-programming}     # "December 2025", DS6A204: PYTHON
+      - {page: 3, skip: "Python Programming: in the Semester 4 manifest"}  # "December 2025", DS6A204: PYTHON
       - {page: 4, subject: data-engineering}       # "December 2025"
       - {page: 5, subject: java-programming}       # "December 2025"
       - {page: 6, subject: software-engineering}   # "December 2025"

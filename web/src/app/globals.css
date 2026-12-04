@@ -1423,6 +1423,19 @@ a.card:active {
   font-weight: 500;
   margin-left: 6px;
 }
+/* A paper set in another semester (lib/papers.ts setIn): a small tag after its date */
+.paper-title .set-in {
+  font: 500 11px/1 var(--font-plex-mono), monospace;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 4px 8px;
+  margin-left: 10px;
+  vertical-align: 4px;
+  white-space: nowrap;
+}
 .paper-pages {
   display: flex;
   flex-wrap: wrap;

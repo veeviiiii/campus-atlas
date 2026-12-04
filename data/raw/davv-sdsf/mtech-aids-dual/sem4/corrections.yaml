@@ -7,6 +7,9 @@
 reader: "Claude Fable 5.2 (second reader), 2026-11-16"
 
 audited_pages:
+  # The Python pages set in Semester 5, checked when they were in the Sem 5 manifest (same page, same reading)
+  - "mtech-aids-dual-sem4_2025-26-sem5_mst2.pdf#p1"
+  - "mtech-aids-dual-sem4_2025-26-sem5_end.pdf#p1"
   - "mtech-aids-dual-sem4_2022-23_end.pdf#p1"
   - "mtech-aids-dual-sem4_2023-24_mst1.pdf#p1"
   - "mtech-aids-dual-sem4_2023-24_mst1.pdf#p2"

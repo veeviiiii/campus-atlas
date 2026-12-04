@@ -3,14 +3,21 @@
 #
 # Sources: "sem 4 question paper 2023-28.pdf" (2024-25, batch 2023-28) and a senior's
 # "Sem-4_papers.pdf" (batch 2022-27, plus one batch 2021-26 End Sem). Dates are only the year where no
-# paper prints the month. Subjects are matched by name, never by course code (OAT is DS6A-102 in 2024
-# and DSA 6A-224 in 2025).
+# paper prints the month.
+#
+# Python Programming is a Semester 4 subject in the current syllabus, as it was for batches 2021-26
+# and 2022-27; batch 2023-28 took it in Semester 5. Its 2025-26 papers from "5th sem question
+# paper.pdf" are here too, as papers set in Semester 5 (set_in_semester: 5). Their pages were copied
+# page for page from the Sem 5 PDFs, where the Sem 5 manifest marks them skip.
+#
+# Subjects are matched by name, never by course code (OAT is DS6A-102 in 2024 and DSA 6A-224 in 2025).
 #
 # Waiting for the maintainer (not listed here): from Sem-4_papers.pdf, five End Sems with no year
 # (Discrete Structures, Operating Systems, Sampling Theory, DBMS, Automata Theory; only Sections B
 # and C photographed), the undated Automata Test-1/Test-2 and OAT First/Second Tests (that file mixes
 # two batches), a DBMS Test 1 printed by the School of Computer Science & IT, and a handwritten copy of
-# a Discrete Structures mid-sem.
+# a Discrete Structures mid-sem. From "5th sem question paper.pdf": a 2025-26 Python "MID Test" set in
+# Semester 5 that prints no test number.
 
 schema_version: "1.0"
 
@@ -37,6 +44,10 @@ exams:
   - {id: mst2-2023-24, name: MST-2, date: "2024", session: "2023-24"}
   # 2022-23: the Python End Sem prints "Batch: 2021-26", whose Semester 4 was in 2023.
   - {id: end-2022-23, name: End Sem, date: "2023", session: "2022-23"}
+  # 2025-26, set in Semester 5 (batch 2023-28), when that syllabus had Python there. The MST-2 prints
+  # no date; the papers of that sitting that print one say October 2025 (Java, Software Engineering).
+  - {id: mst2-2025-26-sem5, name: MST-2, date: "2025-10", session: "2025-26", set_in_semester: 5}
+  - {id: end-2025-26-sem5, name: End Sem, date: "2025-12", session: "2025-26", set_in_semester: 5}
 
 subjects:
   - id: discrete-structures
@@ -62,6 +73,17 @@ subjects:
     aliases: [Python]
 
 files:
+  # ---- 2025-26, set in Semester 5 (batch 2023-28): Python pages copied from the Sem 5 PDFs ----
+  - file: mtech-aids-dual-sem4_2025-26-sem5_mst2.pdf
+    exam: mst2-2025-26-sem5
+    pages:
+      - {page: 1, subject: python-programming}       # "MID Test - 2", Python (DS6A-204); page 4 of mtech-aids-dual-sem5_2025-26_mst2.pdf
+
+  - file: mtech-aids-dual-sem4_2025-26-sem5_end.pdf
+    exam: end-2025-26-sem5
+    pages:
+      - {page: 1, subject: python-programming}       # "December 2025", DS6A204: PYTHON; page 3 of mtech-aids-dual-sem5_2025-26_end.pdf
+
   # ---- 2024-25 (batch 2023-28) ----
   - file: mtech-aids-dual-sem4_2024-25_mst1.pdf
     exam: mst1
