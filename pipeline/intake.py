@@ -201,6 +201,13 @@ def check(path: Path) -> bool:
             problems.append(f"{f['file']}: page(s) {twice} listed twice")
         prev = None
         for p in f.get("pages") or []:
+            if "skip" in p:  # left out on purpose: it needs its reason, and no subject
+                if not isinstance(p["skip"], str) or not p["skip"].strip():
+                    problems.append(f"{f['file']} page {p.get('page')}: skip needs the reason, e.g. skip: \"in the Semester 4 manifest\"")
+                if p.get("subject") is not None:
+                    problems.append(f"{f['file']} page {p.get('page')}: skipped, so it takes no subject (remove one of the two)")
+                prev = p
+                continue
             if p.get("subject") not in subject_ids:
                 problems.append(f"{f['file']} page {p.get('page')}: subject {p.get('subject')!r} is not one of the subjects above")
             if p.get("continues_previous") and (prev is None or prev.get("subject") != p.get("subject")):

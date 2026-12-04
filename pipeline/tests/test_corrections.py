@@ -137,6 +137,10 @@ class Format(unittest.TestCase):
         self.assertEqual(len(problems), 2)
         self.assertIn("paper_end.pdf#p9", problems[0])
         self.assertIn("paper_mst.pdf#p1", problems[1])
+        # A skipped page is never read, so nothing on it can be audited or fixed.
+        m["files"][0]["pages"][1] = {"page": 2, "skip": "in the Semester 4 manifest"}
+        problems = unknown_pages(c, m)
+        self.assertEqual(problems[-1], "missed 'Define proper time.': page 'paper_end.pdf#p2' is skipped in the manifest")
 
 
 class Audit(unittest.TestCase):

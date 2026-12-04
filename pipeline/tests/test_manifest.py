@@ -116,7 +116,57 @@ class CheckExams(unittest.TestCase):
                 check_exams(manifest(exams=[bad], files=[]))
 
 
+    def test_a_paper_set_in_another_semester_keeps_its_own_sitting(self):
+        # Semester 4 holds Python papers set in Semester 5 in 2025-26 (the syllabus moved the subject),
+        # next to its own 2025-26 sitting of early 2026: the ids never meet.
+        m = manifest(
+            exams=[
+                {"id": "mst2", "name": "MST-2", "date": "2025", "session": "2024-25"},
+                {"id": "end-2025-26", "name": "End Sem", "date": "2026-05"},
+                {"id": "mst2-2025-26", "name": "MST-2", "date": "2026-03"},
+                {"id": "end-2025-26-sem5", "name": "End Sem", "date": "2025-12", "set_in_semester": 5},
+                {"id": "mst2-2025-26-sem5", "name": "MST-2", "date": "2025-10", "set_in_semester": 5},
+            ],
+            files=[],
+        )
+        m["course"] = {"semester": 4}
+        check_exams(m)
+        self.assertEqual(m["exams"][3]["session"], "2025-26")
+        self.assertEqual(exam_kind("mst2-2025-26-sem5"), "mst2")
+        # Within 2025-26, Semester 5 (July to December) sat before this Semester 4 (January to June).
+        self.assertEqual(exam_order(m), {"mst2": 0, "mst2-2025-26-sem5": 1, "end-2025-26-sem5": 2, "mst2-2025-26": 3, "end-2025-26": 4})
+        for bad in (
+            {"id": "mst2-2025-26", "name": "MST-2", "date": "2025-10", "set_in_semester": 5},  # the id must say the semester
+            {"id": "mst2-2025-26-sem5", "name": "MST-2", "date": "2025-10"},  # ...and the semester must be given
+            {"id": "mst2-2025-26-sem4", "name": "MST-2", "date": "2025-10", "set_in_semester": 4},  # not this semester
+            {"id": "mst2-2025-26-sem5", "name": "MST-2", "date": "2025-10", "set_in_semester": "5"},
+            {"id": "mst2-2024-25-sem5", "name": "MST-2", "date": "2025-10", "set_in_semester": 5},  # the session is the date's
+            {"id": "mst2-undated", "name": "MST-2", "date": None, "set_in_semester": 5},  # needs its year
+            {"id": "mst2-2025-26-sem6", "name": "MST-2", "date": "2026-03", "set_in_semester": 6},  # same half of the year as 4
+        ):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                m = manifest(exams=[bad], files=[])
+                m["course"] = {"semester": 4}
+                check_exams(m)
+
+
 class Papers(unittest.TestCase):
+    def test_a_skipped_page_is_not_read(self):
+        m = manifest(
+            files=[
+                {
+                    "file": "a.pdf",
+                    "exam": "end",
+                    "pages": [
+                        {"page": 1, "subject": "physics-1"},
+                        {"page": 2, "skip": "in the Semester 4 manifest"},
+                        {"page": 3, "subject": "physics-1"},
+                    ],
+                }
+            ]
+        )
+        self.assertEqual([[p.page for p in paper.pages] for paper in papers(m)], [[1], [3]])
+
     def test_a_continued_page_joins_the_paper_before_it(self):
         m = manifest(
             files=[

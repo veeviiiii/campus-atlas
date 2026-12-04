@@ -5,7 +5,7 @@ import re
 from pathlib import Path
 
 from pipeline.corrections import Corrections, apply as apply_corrections, audit_summary, load as load_corrections, unknown_pages
-from pipeline.manifest import exam_kind, exam_order, is_undated, load_manifest, sessions, work_dir
+from pipeline.manifest import exam_kind, exam_order, is_undated, load_manifest, page_infos, sessions, work_dir
 from pipeline.match import group_subject
 from pipeline.providers import CALLS, ROOT, get_provider
 from pipeline.repeats import find_repeats
@@ -13,12 +13,16 @@ from pipeline.repeats import find_repeats
 MIDS = {"mst1", "mst2", "mst3"}
 
 
-def export_pages(src: Path, dest: Path, max_side: int = 1400) -> None:
-    """Copy the oriented page photos as small JPEGs so every question can link to its original page."""
+def export_pages(src: Path, dest: Path, stems: set[str], max_side: int = 1400) -> None:
+    """Copy the oriented page photos as small JPEGs so every question can link to its original page.
+    Only the manifest's pages (`stems`): a page now skipped, or of a file no longer listed, may still have
+    a photo in the work folder from an earlier run, and must not be published again."""
     from PIL import Image
 
     dest.mkdir(parents=True, exist_ok=True)
     for png in sorted(src.glob("*.png")):
+        if png.stem not in stems:
+            continue
         im = Image.open(png).convert("RGB")
         im.thumbnail((max_side, max_side))
         im.save(dest / f"{png.stem}.jpg", quality=78, optimize=True)
@@ -182,7 +186,7 @@ def build_pack(manifest_path: Path, workers: int = 4) -> Path:
     back = [(q, r) for q in all_q for r in q["repeat_of"] if exam_kind(q["exam"]) == "end" and r["id"] in placed]
     p = get_provider()
     pack = {
-        "schema_version": "1.2",
+        "schema_version": "1.3",
         "college": m["college"],
         "course": m["course"],
         "sources": {
@@ -229,7 +233,7 @@ def build_pack(manifest_path: Path, workers: int = 4) -> Path:
         if old.get("harness", {}).get("eval"):  # last eval result, until eval runs again
             pack["harness"]["eval"] = old["harness"]["eval"]
     out.write_text(json.dumps(pack, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    export_pages(work_dir(m) / "oriented", out.parent / "pages")
+    export_pages(work_dir(m) / "oriented", out.parent / "pages", {p.stem for p in page_infos(m)})
     print(f"pack: {out}  | {pack['stats']} | calls {CALLS.summary()}", flush=True)
     return out
 

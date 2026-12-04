@@ -125,10 +125,16 @@ def load(folder: Path) -> Corrections | None:
 
 def unknown_pages(c: Corrections, m: dict) -> list[str]:
     """Problems with page refs the manifest does not have (a typo would otherwise be silently skipped)."""
-    known = {f"{f.get('file')}#p{p.get('page')}" for f in m.get("files") or [] for p in f.get("pages") or []}
-    out = [f"audited_pages: {p!r} is not a page of the manifest" for p in c.audited_pages if p not in known]
-    out += [f"correction {x.match[:40]!r}: page {x.page!r} is not a page of the manifest" for x in c.corrections if x.page not in known]
-    out += [f"missed {x.text[:40]!r}: page {x.page!r} is not a page of the manifest" for x in c.missed if x.page not in known]
+    listed = [(f"{f.get('file')}#p{p.get('page')}", "skip" in p) for f in m.get("files") or [] for p in f.get("pages") or []]
+    known = {ref for ref, skipped in listed if not skipped}
+    skipped = {ref for ref, s in listed if s}  # never read, so nothing on it can be checked or fixed
+
+    def why(ref: str) -> str:
+        return "is skipped in the manifest" if ref in skipped else "is not a page of the manifest"
+
+    out = [f"audited_pages: {p!r} {why(p)}" for p in c.audited_pages if p not in known]
+    out += [f"correction {x.match[:40]!r}: page {x.page!r} {why(x.page)}" for x in c.corrections if x.page not in known]
+    out += [f"missed {x.text[:40]!r}: page {x.page!r} {why(x.page)}" for x in c.missed if x.page not in known]
     return out
 
 

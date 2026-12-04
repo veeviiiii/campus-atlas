@@ -136,9 +136,11 @@ function subjectName(c, sem, id) {
   const s = subjectsFor(c, sem).find((x) => x.id === id);
   return s ? s.name : id;
 }
+// The semester's own sitting of that exam. A paper set in another semester (set_in_semester: the syllabus
+// moved its subject here) is never one: export.assign_exam_ids gives this semester's sitting an id of its own.
 function examInManifest(c, sem, session, kind) {
   const m = manifestOf(c, sem);
-  return m && m.exams.find((e) => e.session === session && e.id.split("-")[0] === kind);
+  return m && m.exams.find((e) => e.set_in_semester == null && e.session === session && e.id.split("-")[0] === kind);
 }
 const examKey = (d) => `${d.course}/${d.semester}/${d.session}/${d.kind}`;
 

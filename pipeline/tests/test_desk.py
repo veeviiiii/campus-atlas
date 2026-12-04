@@ -155,6 +155,12 @@ class Names(unittest.TestCase):
         ids = export.assign_exam_ids(existing, [("2025-26", "end"), ("2024-25", "end"), ("2024-25", "mst2"), ("2026-27", "mst1")])
         self.assertEqual(ids, {("2025-26", "end"): "end", ("2024-25", "end"): "end-2024-25", ("2024-25", "mst2"): "mst2-2024-25", ("2026-27", "mst1"): "mst1-2026-27"})
 
+    def test_a_paper_set_in_another_semester_is_never_reused(self):
+        # Semester 4 holds a Python MST-2 set in Semester 5 in 2025-26; its own MST-2 of 2025-26 is another sitting.
+        existing = [{"id": "mst2", "date": "2025", "session": "2024-25"},
+                    {"id": "mst2-2025-26-sem5", "date": "2025-10", "session": "2025-26", "set_in_semester": 5}]
+        self.assertEqual(export.assign_exam_ids(existing, [("2025-26", "mst2")]), {("2025-26", "mst2"): "mst2-2025-26"})
+
     def test_exam_ids_with_no_year(self):
         # No year never decides which year is the first one, and never joins an exam the desk did not write.
         new = export.assign_exam_ids([], [("undated", "end"), ("2024-25", "end"), ("undated-2", "end"), ("undated", "mst1")])
