@@ -119,7 +119,7 @@ corrections:
         $$\left(\frac{\partial}{\partial x} + \frac{\partial}{\partial y} + \frac{\partial}{\partial z}\right)^2 u = \frac{-9}{(x+y+z)^2} \quad \&$$
         $$\frac{\partial^2 u}{\partial x^2} + \frac{\partial^2 u}{\partial y^2} + \frac{\partial^2 u}{\partial z^2} = \frac{3}{(x + y + z)^2}$$
     why: "the photo prints two equations on two lines, the first ending in '&' (and); the pack has them as one equation with a bare &, which the maths renderer cannot draw"
-    status: proposed
+    status: confirmed
 
   # Introduction to Computer Science End Sem 2022-23 (page 7): Section C prints how each 5 marks is split
   - page: "mtech-aids-dual-sem1_2022-23_end.pdf#p7"
