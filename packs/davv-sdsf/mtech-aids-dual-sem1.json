@@ -763,7 +763,7 @@
                 {
                   "id": "mathematics-1-end-2022-23-q5",
                   "exam": "end-2022-23",
-                  "text": "If $u = \\log(x^3 + y^3 + z^3 - 3xyz)$ prove that\n$$\\left(\\frac{\\partial}{\\partial x} + \\frac{\\partial}{\\partial y} + \\frac{\\partial}{\\partial z}\\right)^2 u = \\frac{-9}{(x+y+z)^2} \\quad & \\quad \\frac{\\partial^2 u}{\\partial x^2} + \\frac{\\partial^2 u}{\\partial y^2} + \\frac{\\partial^2 u}{\\partial z^2} = \\frac{3}{(x + y + z)^2}$$",
+                  "text": "If $u = \\log(x^3 + y^3 + z^3 - 3xyz)$ prove that\n$$\\left(\\frac{\\partial}{\\partial x} + \\frac{\\partial}{\\partial y} + \\frac{\\partial}{\\partial z}\\right)^2 u = \\frac{-9}{(x+y+z)^2} \\quad \\&$$\n$$\\frac{\\partial^2 u}{\\partial x^2} + \\frac{\\partial^2 u}{\\partial y^2} + \\frac{\\partial^2 u}{\\partial z^2} = \\frac{3}{(x + y + z)^2}$$",
                   "marks": 6.0,
                   "has_table": false,
                   "table_markdown": null,
@@ -777,7 +777,8 @@
                       "similarity": 0.715
                     }
                   ],
-                  "confidence": 0.9
+                  "confidence": 0.9,
+                  "corrected": true
                 },
                 {
                   "id": "mathematics-1-end-q8",
@@ -8970,6 +8971,16 @@
         "subject": "mathematics-1"
       },
       {
+        "id": "mathematics-1-end-2022-23-q5",
+        "page_ref": "mtech-aids-dual-sem1_2022-23_end.pdf#p6",
+        "fields": [
+          "text"
+        ],
+        "drop": false,
+        "why": "the photo prints two equations on two lines, the first ending in '&' (and); the pack has them as one equation with a bare &, which the maths renderer cannot draw",
+        "subject": "mathematics-1"
+      },
+      {
         "id": "fundamentals-of-programming-end-2022-23-q3",
         "page_ref": "mtech-aids-dual-sem1_2022-23_end.pdf#p3",
         "fields": [
@@ -9063,7 +9074,7 @@
       "reader": "Claude Fable 5.2 (second reader), 2026-11-16",
       "pages": 40,
       "questions_checked": 370,
-      "corrected": 9,
+      "corrected": 10,
       "dropped": 1,
       "missed": 0,
       "proposed": 0
