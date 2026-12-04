@@ -54,6 +54,30 @@ export const TREE = {
   labelInk: "#ffffff",
 } as const;
 
+/** The link-preview card (app/og.png), drawn by next/og, which cannot read CSS variables: the globals.css
+ *  colours it uses, by the same names, and the WORLD tiles' inks, shine and shadows as globals.css (.w1 to
+ *  .w5) and winter.css (the snow caps) write them, their color-mix worked out. */
+export const CARD = {
+  background: "#09090b",
+  foreground: "#ffffff",
+  muted: "#a09fb0",
+  primary: "#7657ff",
+  accent: "#d7ff52",
+  cyan: "#54e4ff",
+  lav: "#c4b5fd",
+  warning: "#ff786d",
+  amber: "#ffc24a",
+  pink: "#f08bf0",
+  onAccent: "#14110f",
+  santa: HEAT.repeat,
+  snow: "#ffffff",
+  w1Shine: "rgba(255,255,255,0.55)",
+  w2Shadow: "#553fb8", // color-mix(in srgb, var(--primary) 72%, black)
+  w3Ink: "#2a1c00",
+  w4Ink: "#3b0a3b",
+  capShadow: "rgba(196,181,253,0.55)", // color-mix(in srgb, var(--lav) 55%, transparent)
+} as const;
+
 /** Field of study (catalog/davv.json) -> its dot and orb gradient on the course cards. */
 export const FIELD_COLORS: Record<string, [string, string]> = {
   engineering: ["#4268ff", "#54e4ff"],

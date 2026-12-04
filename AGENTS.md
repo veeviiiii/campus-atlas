@@ -123,7 +123,9 @@ C. web/ (Next.js 16 App Router, static export, TypeScript, Tailwind v4, KaTeX; p
    so it must match what the code does), /admin/ (the maintainer's analytics, password-locked; not in the sitemap). Also built: /sitemap.xml, /robots.txt, the site icon (app/icon.svg; node scripts/make-icons.mjs draws favicon.ico and
    apple-icon.png from it), the IndexNow key (public/<32 hex>.txt; node scripts/indexnow.mjs asks Bing to
    re-read the sitemap's pages), /og.png (link
-   preview). Deploy: Vercel, project Root Directory web (Next.js
+   preview: the home hero with the home page's numbers, in the winter look from 20 November to 6 January
+   by India's date on the day of the build; its address carries a version (lib/og.ts) so apps fetch it
+   again; python scripts/og-art.py re-takes its planet and tree from the built site). Deploy: Vercel, project Root Directory web (Next.js
    preset; the build reads ../packs and ../catalog). Live: https://campus-atlas.vercel.app
    Design: keep the current look (dark theme, lime/violet palette, Space Grotesk / Inter / Plex Mono,
    pixel accents). Must stay readable on a phone. Every colour has a name at the top of
