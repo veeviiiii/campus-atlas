@@ -9,14 +9,16 @@ here). The printed exam title, subject, course, semester and date become an exam
 a subject id, a course id, a semester, a session and an exam date, matched the way the pipeline
 matches them (subjects by name and aliases, never by course code). What cannot be matched stays
 empty, with a note saying what was printed. The maintainer accepts or changes every suggestion. What the paper does not print (often the year) is taken
-from the file's name and folders when they say it ('Sem 3 Int1 2k25.pdf'), with a note saying so.
+from the file's name and folders when they say it ('Sem 3 Int1 2k25.pdf'), with a note saying so. A
+paper that prints its year nowhere, not even in the file name, is suggested as Use with "No year
+printed" (session "undated"), never as sure.
 """
 
 import re
 from typing import Callable
 
 from pipeline.desk import judge
-from pipeline.desk.decisions import Desk, pieces
+from pipeline.desk.decisions import UNDATED, Desk, pieces
 from pipeline.manifest import match_exam, match_subject, session_of
 
 ROMAN = {"i": 1, "ii": 2, "iii": 3, "iv": 4, "v": 5, "vi": 6, "vii": 7, "viii": 8, "ix": 9, "x": 10}
@@ -119,7 +121,8 @@ def from_name(source: str) -> dict:
     date = parse_date(s) if not session and len(years) == 1 else None
     nth = r"(?:\d{1,2}(?:st|nd|rd|th)?|[ivx]+|" + "|".join(WORDS) + ")"
     exam = re.sub(rf"(?:\b{nth}[\s-]+)?\bsem(?:ester)?\b(?:[\s-]+{nth}\b)?", " ", s)  # "Second Sem", "sem 3rd": the semester, not a test number
-    return {"semester": parse_semester(s), "kind": match_exam(exam), "session": session, "date": date}
+    return {"semester": parse_semester(s), "kind": match_exam(exam), "session": session, "date": date,
+            "years": sorted(years)}  # every year it names (two that are not a session give no session or date)
 
 
 def course_words(name: str) -> set[str]:
@@ -233,7 +236,21 @@ def part_suggestion(reading: dict, ctx: dict, courses: list[dict], subjects_for:
 
     held = []
     if not date and not session:
-        held.append("no year")
+        unread = paper.get("date") or paper.get("year")  # printed, but no year could be read from it
+        if unread:
+            s["notes"].append(f'"{unread}" is printed, but no year could be read from it: set Session')
+        elif named["years"]:  # the file name has years, but not one year or one session
+            s["notes"].append(f"the file name has {' and '.join(named['years'])}: pick the session")
+        if s["kind"] and name and not unread and not named["years"]:
+            # No date or year on the paper or in its file name, the rest of its header read: it goes in as
+            # "No year printed" (export: <kind>-undated). A year is never worked out, but another paper of
+            # the same sitting may print it, so this always wants a look.
+            s["session"] = UNDATED
+            s["notes"].append("no year on the paper or in the file name: No year printed"
+                              " (if another paper of the same sitting prints the year, set Session instead)")
+            doubts += 1
+        else:  # a year it could not read, or its test or subject not read either (the year may be in what was not)
+            held.append("no year")
     if not s["kind"]:
         held.append("no test number")
     if not name:

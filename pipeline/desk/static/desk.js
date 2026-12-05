@@ -520,7 +520,7 @@ function sugLine(s) {
   if (s.continues) return "Continues the paper before it";
   if (s.status === "todo") return "Nothing to suggest";
   const bits = [course(s.course) ? course(s.course).name : "", s.semester ? `Semester ${s.semester}` : "", s.subject ? subjectName(s.course, s.semester, s.subject) : "",
-    kindName(s.kind), s.session, s.date ? `date ${s.date}` : ""].filter(Boolean).map(esc).join(" · ");
+    kindName(s.kind), s.session === UNDATED ? "No year printed" : s.session, s.date ? `date ${s.date}` : ""].filter(Boolean).map(esc).join(" · ");
   return s.status === "held" ? `Held back: ${esc(s.reason)}${bits ? ` · ${bits}` : ""}` : `Use · ${bits}`;
 }
 
@@ -678,11 +678,13 @@ function subjectFromSuggestion(s) {
 }
 
 /** What the suggestion can add to a held-back part: the empty fields it has a value for (often the
- *  year or exam from the file name). */
+ *  year or exam from the file name). Never "No year printed": a paper held back for its year waits for
+ *  one, and only "Use N with no year" (which asks first) puts it in with none. */
 function gains(part, s) {
   if (!s || s.status === "skip" || s.continues) return [];
   const here = (part.course || s.course) === s.course && (part.semester || s.semester) === s.semester;
-  return PAPER_FIELDS.filter((f) => !part[f] && (f === "subject" ? s.subject || (s.new_subject && here) : s[f]) && (f !== "session" || validSession(s[f])));
+  return PAPER_FIELDS.filter((f) => !part[f] && (f === "subject" ? s.subject || (s.new_subject && here) : s[f])
+    && (f !== "session" || (validSession(s[f]) && s[f] !== UNDATED)));
 }
 /** The held-back parts of this page that their suggestion can add something to. */
 function fillable(key) {

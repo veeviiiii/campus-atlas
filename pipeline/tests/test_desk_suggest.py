@@ -163,7 +163,7 @@ class Suggestions(unittest.TestCase):
             "a.pdf#2": reading(("question paper", paper(has_header=False))),  # the next page of that paper
             "a.pdf#3": reading(("question paper", paper(**full, date="2025"))),  # only a year: session worked out
             "a.pdf#4": reading(("question paper", paper(**{**full, "subject_name": "Quantum Basket Weaving"}, date="Feb 2025"))),
-            "a.pdf#5": reading(("question paper", paper(**full))),  # no year: held back
+            "a.pdf#5": reading(("question paper", paper(**full))),  # no year printed: worth a look
             "a.pdf#6": reading(("answer sheet", None)),  # the model's word only
             "a.pdf#7": reading(("", None), error="model call failed after retries"),
         })
@@ -171,6 +171,39 @@ class Suggestions(unittest.TestCase):
         sure = {k: [s["sure"] for s in v["parts"]] for k, v in self.suggestions(desk, keys).items()}
         self.assertEqual(sure, {"a.pdf#1": [True], "a.pdf#2": [True], "a.pdf#3": [False], "a.pdf#4": [False],
                                 "a.pdf#5": [False], "a.pdf#6": [False], "a.pdf#7": [False]})
+
+    def test_a_paper_that_prints_no_year_is_suggested_as_no_year_printed(self):
+        full = dict(exam_title="Internal Test II", subject_name="DE", course_name="M.Tech (AIDS)", semester="Semester-V")
+        desk = decisions.Desk(reads={
+            "a.pdf#1": reading(("question paper", paper(**full))),
+            "Sem-5 Int2 2k25.pdf#1": reading(("question paper", paper(**full))),  # the file name has the year
+            "a.pdf#2": reading(("question paper", paper(**{**full, "exam_title": "Class Test"}))),  # no test number either
+        })
+        out = self.suggestions(desk, ["a.pdf#1", "Sem-5 Int2 2k25.pdf#1", "a.pdf#2"])
+        s = out["a.pdf#1"]["parts"][0]
+        self.assertEqual({k: s[k] for k in ("status", "reason", "kind", "session", "date", "sure")},
+                         {"status": "use", "reason": "", "kind": "mst2", "session": "undated", "date": "", "sure": False})
+        self.assertIn("no year on the paper or in the file name: No year printed"
+                      " (if another paper of the same sitting prints the year, set Session instead)", s["notes"])
+        self.assertEqual(out["Sem-5 Int2 2k25.pdf#1"]["parts"][0]["session"], "2025-26")
+        # Its test was not read either: the year may be in what was not read, so it stays held back.
+        held = out["a.pdf#2"]["parts"][0]
+        self.assertEqual((held["status"], held["reason"], held["session"]), ("held", "no year, no test number", ""))
+
+    def test_a_year_that_is_printed_or_named_but_not_read_is_never_no_year_printed(self):
+        full = dict(exam_title="Internal Test II", subject_name="DE", course_name="M.Tech (AIDS)", semester="Semester-V")
+        desk = decisions.Desk(reads={
+            "a.pdf#1": reading(("question paper", paper(**full, year="2022"))),  # a year alone, where a session is printed
+            "a.pdf#2": reading(("question paper", paper(**full, date="Dec-25"))),  # a two-digit year with no day
+            "Sem 5 MST2 2023 2024.pdf#1": reading(("question paper", paper(**full))),  # two years: which one is unclear
+        })
+        out = self.suggestions(desk, ["a.pdf#1", "a.pdf#2", "Sem 5 MST2 2023 2024.pdf#1"])
+        for key, note in (("a.pdf#1", '"2022" is printed, but no year could be read from it: set Session'),
+                          ("a.pdf#2", '"Dec-25" is printed, but no year could be read from it: set Session'),
+                          ("Sem 5 MST2 2023 2024.pdf#1", "the file name has 2023 and 2024: pick the session")):
+            s = out[key]["parts"][0]
+            self.assertEqual((s["status"], s["reason"], s["session"]), ("held", "no year", ""), key)
+            self.assertIn(note, s["notes"])
 
 
 class StandIn(Provider):

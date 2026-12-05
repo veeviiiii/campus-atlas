@@ -77,8 +77,13 @@ The step bar at the top shows what is done and the one thing to do next: **Open*
 - **No year printed** (next to Session) is for a paper that prints its year nowhere, not even in the
   file name. It becomes **Use** with no date to fill in: its exam is `end-undated` (`mst1-undated`,
   ...), and the site lists it on the subject page under "Year not printed". A second such paper of the
-  same subject and exam goes in `end-undated-2`, since it is another sitting. **Use N with no year**
-  above the pages does this for every paper held back only for "no year".
+  same subject and exam goes in `end-undated-2`, since it is another sitting. The model's suggestion
+  already says **No year printed** for a paper whose test and subject it read and that prints no date
+  or year at all, with none in its file name either; it is never one of the sure ones. Check the
+  picture, and if another paper of the same sitting prints the year, set Session instead (once
+  accepted, press **No year printed** again to type one). Every other paper without a year stays held
+  back with "no year" among its reasons: **Use N with no year** above the pages does it for every paper
+  held back only for "no year", and **Fill N held back** never does.
 - **Course, semester, subject, exam, session, date.** Shift-click a range (or **Select all** on a file)
   to set course, semester, exam and session for many pages at once, then the subject page by page.
   **+ New** adds a subject with the other names printed on its papers. The date belongs to the exam:
@@ -94,8 +99,10 @@ again to carry on.
 one paper or two, whether it is a question paper at all, what its header prints (exam, subject,
 course, semester, date) and how its questions begin. The desk turns that into suggested fields with the pipeline's own matching
 (subjects by name and the manifest's aliases, never by course code) and marks the card ✦ with a dashed
-border. A paper that prints no year is suggested as held back "no year" (likewise "no test number",
-"no subject"); a page with no printed header continues the paper before it; a paper that prints no
+border. A paper that prints no date or year at all, with none in its file name either, is suggested
+as **No year printed** (see above); one that prints a year the desk cannot read, or whose test or
+subject was not read either, is suggested as held back "no year" (likewise "no test number", "no
+subject"); a page with no printed header continues the paper before it; a paper that prints no
 course takes the course and semester of the page before it.
 
 - **File names count too.** Many papers print no year, but the PDF is called something like
