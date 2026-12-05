@@ -20,6 +20,7 @@ test("the index holds every question, where it is from, and whether it came back
     index.packs[0].exams.map((e) => e.id),
     ["mst1", "mst2", "end"],
   );
+  assert.equal(index.packs[0].exams[0].session, "2025-26"); // so a paper with no date printed still shows its year
   const mst1 = index.docs.find((d) => d.q.id === "physics-mst1-q1");
   assert.deepEqual(mst1?.cameBack, { exam: "end", type: "exact" });
   assert.equal(mst1?.topic.unit, "Relativity");

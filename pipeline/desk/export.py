@@ -4,6 +4,9 @@ One PDF per course-semester, session and exam, named <course>-sem<N>_<session>_<
 data/raw/<school>/<course>/sem<N>/, merged into that folder's manifest.yaml (made from intake's
 template if missing). Then `intake check` on every manifest it touched.
 
+An exam with no date given (no paper of it prints one) goes in by its session with date null, with
+the other papers of that test and year; only a date that is given is checked.
+
 A paper with no year printed (session "undated") goes in exam <kind>-undated, with no date. A second
 such paper of the same subject and exam is another sitting, so it goes in <kind>-undated-2 (PDF
 ..._undated-2_<exam>.pdf), and so on; the desk's numbers start after any the manifest already has.
@@ -113,8 +116,10 @@ def scalar(s: str) -> str:
 
 
 def exam_lines(e: dict, ind: int) -> list[str]:
-    if e["date"] is None:
+    if e["session"] is None:
         return [" " * ind + f'- {{id: {e["id"]}, name: {e["name"]}, date: null, session: null}}   # no year printed']
+    if e["date"] is None:
+        return [" " * ind + f'- {{id: {e["id"]}, name: {e["name"]}, date: null, session: "{e["session"]}"}}   # no date printed']
     return [" " * ind + f'- {{id: {e["id"]}, name: {e["name"]}, date: "{e["date"]}", session: "{e["session"]}"}}']
 
 
@@ -384,11 +389,13 @@ def _fill(t: Target, desk: Desk, plan: Plan, desk_name: str) -> None:
         date = desk.exam_dates.get(exam_key(t.course["id"], t.semester, s, k), "")
         if eid in existing_ids:
             e = next(e for e in existing if str(e.get("id")) == eid)
-            t.kept_exams.append({"id": eid, "name": e.get("name"), "date": str(e.get("date")), "session": s})
-            if date and date != str(e.get("date")):
-                plan.problem("warnings", f"{t.rel}: exam {eid} is already in the manifest with date {e.get('date')}; kept it (the desk says {date})", first)
-        elif not date:
-            plan.problem("errors", f"{KIND_NAMES[k]} {s} of semester {t.semester} needs a date (\"2024-12\", or \"2024\" if no paper prints the month)", first)
+            kept = None if e.get("date") is None else str(e.get("date"))
+            t.kept_exams.append({"id": eid, "name": e.get("name"), "date": kept, "session": s})
+            if date and date != kept:
+                plan.problem("warnings", f"{t.rel}: exam {eid} is already in the manifest with "
+                             + (f"date {kept}" if kept else "no date") + f"; kept it (the desk says {date})", first)
+        elif not date:  # no paper of it prints a date: it goes in by its exam and session
+            t.exams.append({"id": eid, "name": KIND_NAMES[k], "date": None, "session": s})
         elif not DATE.fullmatch(date):
             plan.problem("errors", f"{KIND_NAMES[k]} {s}: date {date!r} should look like \"2024-12\" or \"2024\"", first)
         elif len(date) == 7 and session_of(date) != s:

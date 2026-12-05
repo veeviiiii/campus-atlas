@@ -91,7 +91,10 @@ The step bar at the top shows what is done and the one thing to do next: **Open*
 - **Course, semester, subject, exam, session, date.** Shift-click a range (or **Select all** on a file)
   to set course, semester, exam and session for many pages at once, then the subject page by page.
   **+ New** adds a subject with the other names printed on its papers. The date belongs to the exam:
-  set it once.
+  set it once, or leave it empty when no paper of that exam prints one: once Session is set (printed
+  2023-24, from the file name, or because you know it), the paper goes in with the other papers of
+  that test and year (`mst1-2023-24`, `date: null`) and the site shows it under that year. A paper with
+  no year at all is No year printed (above).
 - **Continues the previous page** (`C`) for a paper's second page: it takes that paper's subject and exam.
 
 Keys: `←` `→` move, `A` accept the suggestion and go on, `N` no year printed (with the suggestion's
@@ -283,8 +286,9 @@ Run `new` again. It adds every PDF in the folder to the manifest, with one line 
 Then open `manifest.yaml` and replace every `TODO`:
 
 - **exams:** keep one line per exam you have papers for and delete the rest. `date` is the year and
-  month it was held (`"2025-10"`), or just the year (`"2025"`) when no paper prints the month;
-  `session` the academic year (`"2025-26"`). A third mid-sem is `mst3` (name `MST-3`).
+  month it was held (`"2025-10"`), or just the year (`"2025"`) when no paper prints the month, or
+  `null` when no paper prints a date; `session` the academic year (`"2025-26"`), needed when the
+  date is null or only a year. A third mid-sem is `mst3` (name `MST-3`).
 - **subjects:** one entry per subject. `id` is short and lowercase with hyphens (`data-structures`).
   `aliases` are other names printed on the papers for the same subject (`[DS, Data Structure]`).
   Use the subject names from the responses sheet and the paper headers.
@@ -373,7 +377,8 @@ Same folder, same manifest. One pack holds every year:
    - {id: mst1-2024-25, name: MST-1, date: "2024-10", session: "2024-25"}
    - {id: end-2024-25, name: End Sem, date: "2025-01", session: "2024-25"}
    ```
-   A paper that prints no year at all goes in `{id: end-undated, name: End Sem, date: null, session: null}`
+   One whose papers print no date, with the session known: `{id: mst2-2023-24, name: MST-2, date: null,
+   session: "2023-24"}`. A paper that prints no year at all goes in `{id: end-undated, name: End Sem, date: null, session: null}`
    (a second one of the same subject in `end-undated-2`). Never guess its year.
 4. `intake check`, then the same `build_pack` command. Papers already done come from the cache; the
    new ones, and the topic grouping across all years, call the model. Topic names may change a little.

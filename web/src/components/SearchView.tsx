@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 
 import QuestionCard from "./QuestionCard";
-import { examDate } from "@/lib/papers";
+import { examHeading } from "@/lib/papers";
 import { subjectHref, topicHref } from "@/lib/paths";
 import { highlighter, prepare, search, type Prepared, type SearchIndex } from "@/lib/search";
 
@@ -169,7 +169,7 @@ export default function SearchView() {
                   <>
                     <Link href={subjectHref(p.key, doc.subject)}>{s?.name ?? doc.subject}</Link>
                     <span>
-                      {exam ? (exam.date ? `${exam.label} · ${examDate(exam.date)}` : exam.label) : doc.q.exam}
+                      {exam ? examHeading(exam.label, exam) : doc.q.exam}
                       {several && ` · ${p.course}, Sem ${p.semester}`}
                     </span>
                   </>

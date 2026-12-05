@@ -6,7 +6,7 @@ import { useMemo } from "react";
 import MiniPlanet from "./MiniPlanet";
 import { HEAT, SUBJECT_COLORS } from "@/lib/colors";
 import { canRank, rankTopics } from "@/lib/likely";
-import { examDate, examName, inOrder, isUndated, papersOf, sessionsOf, setIn } from "@/lib/papers";
+import { examName, examWhen, inOrder, isUndated, papersOf, sessionsOf, setIn } from "@/lib/papers";
 import { subjectHref } from "@/lib/paths";
 import { heatOf } from "@/lib/planet";
 import type { PackEntry } from "@/lib/types";
@@ -98,7 +98,7 @@ export default function CourseView({ entry }: { entry: PackEntry }) {
           : sessions.length
             ? `: ${inOrder(exams)
                 .filter((e) => !isUndated(e))
-                .map((e) => `${examName(e)} (${examDate(e.date)})`)
+                .map((e) => `${examName(e)} (${examWhen(e)})`)
                 .join(", ")}`
             : ""}
         {noYearPapers ? `${sessions.length ? ", and" : ","} ${noYearPapers} with no year printed.` : "."}{" "}

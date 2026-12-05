@@ -71,7 +71,9 @@ export interface Pack {
   course: { id: string; name: string; semester: number };
   sources: {
     // session: "2025-26" (schema 1.1+). A paper with no year printed: id "end-undated" ("end-undated-2"
-    // for a second one of the same subject), date and session null (schema 1.2+). A paper set in another
+    // for a second one of the same subject), date and session null (schema 1.2+). A paper that prints no
+    // date but whose session is known: date null, session set, id "mst1-2023-24" (schema 1.4+); it goes
+    // with its year, so test session (sessionOf), never date, for "no year printed". A paper set in another
     // semester of the course (the syllabus moved its subject here): set_in_semester, and an id such as
     // "mst2-2025-26-sem5" (schema 1.3+).
     exams: { id: string; name: string; date: string | null; session?: string | null; set_in_semester?: number | null }[];

@@ -3,7 +3,7 @@
 // About 0.5 KB per question (20 KB gzipped per semester of papers): split it per pack once it passes a few MB.
 // Pure helpers: safe on the server and the client.
 
-import { cameBackMap, examLabels, inOrder, placedQuestions } from "./papers";
+import { cameBackMap, examLabels, inOrder, placedQuestions, sessionOf } from "./papers";
 import type { PackEntry, Question } from "./types";
 
 export interface SearchPack {
@@ -11,7 +11,8 @@ export interface SearchPack {
   collegeId: string;
   course: string;
   semester: number;
-  exams: { id: string; label: string; date: string | null }[]; // oldest first; label "MST-1", "MST-1 2024-25" with several years, "End Sem, no year"
+  // oldest first; label "MST-1", "MST-1 2024-25" with several years, "End Sem, no year"; session null: no year printed
+  exams: { id: string; label: string; date: string | null; session: string | null }[];
   subjects: { id: string; name: string; aliases: string[] }[];
 }
 
@@ -36,7 +37,7 @@ export function buildSearchIndex(entries: PackEntry[]): SearchIndex {
       collegeId: pack.college.id,
       course: pack.course.name,
       semester: pack.course.semester,
-      exams: inOrder(pack.sources.exams).map((e) => ({ id: e.id, label: label[e.id], date: e.date })),
+      exams: inOrder(pack.sources.exams).map((e) => ({ id: e.id, label: label[e.id], date: e.date, session: sessionOf(e) })),
       subjects: pack.subjects.map((s) => ({ id: s.id, name: s.name, aliases: s.aliases })),
     };
   });

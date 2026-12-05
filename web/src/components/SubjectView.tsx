@@ -9,7 +9,7 @@ import { basedOn, canRank, rankTopics, scoreRule } from "@/lib/likely";
 import { marksByUnit } from "@/lib/marks";
 import {
   cameBackMap,
-  examDate,
+  examHeading,
   examLabels,
   examWhen,
   inOrder,
@@ -253,7 +253,7 @@ export default function SubjectView({ collegeId, exams, subject, semester }: Pro
                       return (
                         <section key={ex.id} className="stack">
                           <div className="mono" style={{ color: "var(--lav)" }}>
-                            {ex.date ? `${examName[ex.id]} · ${examDate(ex.date)}` : examName[ex.id]}
+                            {examHeading(examName[ex.id], ex)}
                           </div>
                           {qs.map((q) => (
                             <QuestionCard

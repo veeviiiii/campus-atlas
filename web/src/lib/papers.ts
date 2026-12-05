@@ -9,16 +9,18 @@ const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "
 const KINDS = ["mst1", "mst2", "mst3", "end"]; // exam ids are a kind, or "<kind>-<session>" for another year
 
 /** "2025-10" -> "Oct 2025" (falls back to the raw value: "2025" when the paper prints no month; "no year"
- *  when it prints no year at all). */
+ *  for null, so pass only a date: a paper that prints no date may still have its session, see examWhen). */
 export function examDate(date: string | null): string {
   if (!date) return "no year";
   const [y, m] = date.split("-").map(Number);
   return y && m ? `${MONTHS[m - 1]} ${y}` : date;
 }
 
-/** A paper that prints no year anywhere ("end-undated"): it has no date and no session. */
+/** A paper that prints no year anywhere ("end-undated"): it has no session (and no date). A paper that
+ *  prints no date but whose session is known (date null, session "2023-24") is not one: it goes with its
+ *  year. Tested through sessionOf, so it is exactly what inOrder places first. */
 export function isUndated(exam: Exam): boolean {
-  return !exam.date;
+  return sessionOf(exam) === null;
 }
 
 /** "no year", or "no year (2)" for the second paper of an exam kind with no year printed ("end-undated-2"). */
@@ -27,9 +29,18 @@ export function noYear(exam: Exam): string {
   return n > 1 ? `no year (${n})` : "no year";
 }
 
-/** When it was held, for a heading: "Oct 2025", "2025", or "no year" / "no year (2)". */
+/** When it was held, for a heading: "Oct 2025", "2025", "2023-24" when the paper prints no date but its
+ *  session is known, or "no year" / "no year (2)". */
 export function examWhen(exam: Exam): string {
-  return exam.date ? examDate(exam.date) : noYear(exam);
+  return exam.date ? examDate(exam.date) : (sessionOf(exam) ?? noYear(exam));
+}
+
+/** A heading for one exam: its label, then when it was held unless the label says so already. "MST-2 ·
+ *  Oct 2025"; "MST-1 · 2025-26" for a paper that prints no date (labels name the year only when a pack has
+ *  several); "End Sem, no year". */
+export function examHeading(label: string, exam: { date: string | null; session?: string | null }): string {
+  if (exam.date) return `${label} · ${examDate(exam.date)}`;
+  return exam.session && !label.includes(exam.session) ? `${label} · ${exam.session}` : label;
 }
 
 /** The other semester this paper was set in (schema 1.3+): a Semester 5 Python paper kept with Semester 4
@@ -64,7 +75,8 @@ export function sessionsOf(exams: Exam[]): string[] {
   return [...new Set(exams.map(sessionOf).filter((s): s is string => !!s))].sort().reverse();
 }
 
-/** Oldest first: by session, then MST-1, MST-2, MST-3, End Sem (a date may be only the year). Papers with
+/** Oldest first: by session, then MST-1, MST-2, MST-3, End Sem (a date may be only the year, or missing when
+ *  no paper prints one: the session and the kind place it). Papers with
  *  no year printed come first, but only to have a fixed place: nothing reads that as "older". Within a
  *  session, a paper set in another semester comes before the semester's own sittings when that semester is
  *  odd (July to December), after them when it is even (January to June): the pipeline's rule too
@@ -103,7 +115,7 @@ export function examsSummary(exams: Exam[]): string {
   const undated = exams.filter(isUndated).length;
   if (sessions.length > 1) return [...sessions, undated ? `${undated} with no year` : ""].filter(Boolean).join(" · ");
   return inOrder(exams)
-    .map((x) => (isUndated(x) ? `${x.name}, ${noYear(x)}` : `${examName(x)} ${examDate(x.date)}`))
+    .map((x) => (isUndated(x) ? `${x.name}, ${noYear(x)}` : `${examName(x)} ${examWhen(x)}`))
     .join(" · ");
 }
 

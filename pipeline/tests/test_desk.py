@@ -170,6 +170,10 @@ class Names(unittest.TestCase):
         self.assertEqual(export.session_label("undated-2"), "no year printed (2)")
         self.assertEqual(export.exam_lines({"id": "end-undated", "name": "End Sem", "date": None, "session": None}, 2),
                          ["  - {id: end-undated, name: End Sem, date: null, session: null}   # no year printed"])
+        self.assertEqual(export.exam_lines({"id": "mst1-2023-24", "name": "MST-1", "date": None, "session": "2023-24"}, 2),
+                         ['  - {id: mst1-2023-24, name: MST-1, date: null, session: "2023-24"}   # no date printed'])
+        no_date = [{"id": "mst2-2023-24", "date": None, "session": "2023-24"}]  # its session still says which year it is
+        self.assertEqual(export.assign_exam_ids(no_date, [("2023-24", "mst2")]), {("2023-24", "mst2"): "mst2-2023-24"})
 
 
 SEM5 = """\
@@ -421,6 +425,25 @@ class Write(unittest.TestCase):
         self.assertEqual(files["bca-sem1_undated-2_end.pdf"]["exam"], "end-undated-2")
         self.assertIn("End Sem no year printed (2)", [f["exam_name"] for t in export.summary(plan)["targets"] for f in t["files"]])
         self.assertTrue(results[0]["ok"], results[0]["check"])
+
+    def test_a_paper_with_no_date_printed_goes_in_with_its_test_and_year(self):
+        intake.find_course("bca", 1)
+        self.sem1.mkdir(parents=True)
+        (self.sem1 / "manifest.yaml").write_text(intake.template(CATALOG["courses"][0], 1).replace(
+            "subjects:\n  - id: TODO-subject-id\n    name: TODO Subject Name\n    aliases: []",
+            "subjects:\n  - id: maths\n    name: Mathematics\n    aliases: [Maths]"), encoding="utf-8")
+        desk = self.desk()
+        del desk.exam_dates["bca/1/2024-25/end"]  # no paper of that End Sem prints a date
+        plan, results = self.write(desk)
+        self.assertEqual(plan.errors, [])
+        m = yaml.safe_load((self.sem1 / "manifest.yaml").read_text(encoding="utf-8"))
+        exams = {e["id"]: (e["date"], e["session"]) for e in m["exams"]}
+        self.assertEqual(exams["end"], (None, "2024-25"))
+        self.assertEqual(exams["mst1"], ("2024-09", "2024-25"))
+        self.assertIn("# no date printed", (self.sem1 / "manifest.yaml").read_text(encoding="utf-8"))
+        self.assertTrue(results[0]["ok"], results[0]["check"])
+        plan, results = self.write(desk)  # written again: the exam is kept as it is
+        self.assertEqual(plan.errors, [])
 
     def test_nothing_is_written_while_a_page_is_unfinished(self):
         desk = self.desk()

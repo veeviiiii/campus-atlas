@@ -4,7 +4,7 @@ One pack holds every year of one course-semester.
 
 ```jsonc
 {
-  "schema_version": "1.3",
+  "schema_version": "1.4",
   "college": {"id": "davv-sdsf", "name": "...", "city": "Indore", "lat": 22.69, "lng": 75.87},
   "course": {"id": "mtech-aids-dual", "name": "...", "semester": 1},
   "sources": {
@@ -12,6 +12,7 @@ One pack holds every year of one course-semester.
       {"id": "mst1", "name": "MST-1", "date": "2025-10", "session": "2025-26"},
       {"id": "mst3-2024-25", "name": "MST-3", "date": "2024", "session": "2024-25"},  // no paper printed the month
       {"id": "end-2024-25", "name": "End Sem", "date": "2025-01", "session": "2024-25"},
+      {"id": "mst2-2023-24", "name": "MST-2", "date": null, "session": "2023-24"},  // no paper printed a date
       {"id": "end-undated", "name": "End Sem", "date": null, "session": null}, ...],  // the paper prints no year
     "syllabus": {"batch": "2024-29", "note": "old syllabus, used as a hint only"},  // or null
     "units_from": "..."            // how units were formed when there is no syllabus
@@ -61,6 +62,9 @@ One pack holds every year of one course-semester.
   exams have no place in time. They sort first only so that repeat links have a direction, and
   `is_repeat` counts them only where order cannot matter (two End Sems are two sittings). The site
   lists them under "Year not printed".
+- A paper that prints no date but whose session is known (schema 1.4): `date` null, `session` set, an
+  ordinary id (`mst2-2023-24`). It is placed by its session and kind like a year-only date. Only
+  `session: null` (a `<kind>-undated` id) means no year printed: readers test the session, not the date.
 - A paper set in another semester (schema 1.3): its exam has `set_in_semester` (e.g. 5 in a Semester 4
   pack, when the syllabus moved the subject) and an id ending in `-sem<N>` (`mst2-2025-26-sem5`). Absent
   for the semester's own papers. In its session it sorts before the pack's own sittings when that

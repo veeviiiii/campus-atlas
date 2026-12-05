@@ -109,11 +109,30 @@ class CheckExams(unittest.TestCase):
         for bad in (
             {"id": "end-undated", "name": "End Sem", "date": "2025"},  # a no-year exam has no date
             {"id": "end-undated", "name": "End Sem", "date": None, "session": "2024-25"},
-            {"id": "end", "name": "End Sem", "date": None},  # no date: call it end-undated
+            {"id": "end", "name": "End Sem", "date": None},  # no date and no session: call it end-undated
+            {"id": "end", "name": "End Sem", "date": None, "session": "2024"},
+            {"id": "end", "name": "End Sem", "date": None, "session": "2024-26"},
             {"id": "end-undated-1", "name": "End Sem", "date": None},
         ):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 check_exams(manifest(exams=[bad], files=[]))
+
+    def test_a_paper_that_prints_no_date_goes_with_its_session(self):
+        m = manifest(
+            exams=[
+                {"id": "end", "name": "End Sem", "date": "2026-01"},
+                {"id": "mst2", "name": "MST-2", "date": None, "session": "2025-26"},  # no paper prints the date
+                {"id": "mst1-2024-25", "name": "MST-1", "date": None, "session": "2024-25"},
+                {"id": "end-undated", "name": "End Sem", "date": None, "session": None},
+                {"id": "mst1-2024-25-sem2", "name": "MST-1", "date": None, "session": "2024-25", "set_in_semester": 2},
+            ],
+            files=[],
+        )
+        check_exams(m)
+        self.assertEqual([(e["date"], e["session"]) for e in m["exams"][1:3]], [(None, "2025-26"), (None, "2024-25")])
+        self.assertEqual(sessions(m), ["2024-25", "2025-26"])
+        # Placed by its session and its kind, like a paper that prints only the year.
+        self.assertEqual(exam_order(m), {"end-undated": 0, "mst1-2024-25": 1, "mst1-2024-25-sem2": 2, "mst2": 3, "end": 4})
 
 
     def test_a_paper_set_in_another_semester_keeps_its_own_sitting(self):
