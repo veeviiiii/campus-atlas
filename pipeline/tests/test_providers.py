@@ -51,6 +51,37 @@ class Retries(unittest.TestCase):
         self.assertEqual(again.generate("group these"), '{"ok": true}')
         self.assertEqual(again.temperatures, [])
 
+    def test_an_answer_is_cached_whole_and_a_damaged_one_is_asked_again(self):
+        Flaky(failures=0).generate("group these")
+        cache = Path(self.cache.name)
+        (f,) = cache.iterdir()  # no temporary file left beside it
+        self.assertEqual(f.suffix, ".json")
+        f.write_text('{"model": "primary", "te', encoding="utf-8")  # what a run stopped mid-write used to leave
+        again = Flaky(failures=0)
+        self.assertEqual(again.generate("group these"), '{"ok": true}')
+        self.assertEqual(again.temperatures, [0.0])  # asked again, not crashed
+        self.assertEqual(json.loads(f.read_text(encoding="utf-8"))["text"], '{"ok": true}')
+
+    def test_an_answer_that_cannot_be_cached_is_still_returned(self):
+        # Windows: a virus scanner holding the new file makes the rename fail; the answer was paid for.
+        busy = PermissionError(32, "The process cannot access the file because it is being used by another process")
+        with mock.patch.object(providers.os, "replace", side_effect=busy) as replace:
+            self.assertEqual(Flaky(failures=0).generate("group these"), '{"ok": true}')
+        self.assertEqual(replace.call_count, 5)  # tried again before giving up
+        self.assertEqual(list(Path(self.cache.name).iterdir()), [])  # no answer, and no temporary file left
+        real, calls = os.replace, []
+
+        def held_twice(src, dst):  # a short hold: the third try goes through
+            calls.append(src)
+            if len(calls) < 3:
+                raise busy
+            real(src, dst)
+
+        with mock.patch.object(providers.os, "replace", held_twice):
+            Flaky(failures=0).generate("group these")
+        self.assertEqual([f.suffix for f in Path(self.cache.name).iterdir()], [".json"])
+        self.assertEqual(len(calls), 3)
+
     def test_an_error_for_the_log_leaves_out_the_api_body(self):
         err = "ServerError: 503 UNAVAILABLE. {'error': {'code': 503, 'message': 'This model is currently experiencing high demand.'}}"
         self.assertEqual(providers.short(err), "ServerError: 503 UNAVAILABLE.")

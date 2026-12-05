@@ -9,6 +9,8 @@ from pathlib import Path
 
 import pymupdf
 
+from pipeline.atomic import move_into_place, temp_name
+
 DEFAULT_DPI = 200
 
 
@@ -19,8 +21,10 @@ def render_pdf(pdf_path: Path, out_dir: Path, dpi: int = DEFAULT_DPI, force: boo
     with pymupdf.open(pdf_path) as doc:
         for i, page in enumerate(doc, start=1):
             png = out_dir / f"{pdf_path.stem}_p{i}.png"
-            if force or not png.exists():
-                page.get_pixmap(dpi=dpi).save(png)
+            if force or not png.exists() or not png.stat().st_size:  # 0 bytes: left by a run stopped while writing it
+                part = temp_name(png)
+                page.get_pixmap(dpi=dpi).save(part)
+                move_into_place(part, png)
             paths.append(png)
     return paths
 

@@ -116,7 +116,8 @@ class Run:
         self.manifest = manifest
         self.lines: list[str] = []
         self.code: int | None = None
-        env = {**os.environ, "PYTHONUNBUFFERED": "1", "PYTHONIOENCODING": "utf-8"}
+        self.stopped = False  # ended by Stop (or by closing the desk), not by an error
+        env ={**os.environ, "PYTHONUNBUFFERED": "1", "PYTHONIOENCODING": "utf-8"}
         cmd = cmd or [sys.executable, "-m", "pipeline.build_pack", "--manifest", manifest, "--all"]
         self.lines.append("$ " + " ".join(f'"{c}"' if " " in c else c for c in cmd))
         self.proc = subprocess.Popen(cmd, cwd=intake.ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
@@ -128,7 +129,16 @@ class Run:
         for line in self.proc.stdout:
             self.lines.append(line.rstrip("\n"))
         self.proc.stdout.close()
-        self.code = self.proc.wait()
+        code = self.proc.wait()
+        if self.stopped:  # before `code`: the page stops asking for lines once the run is done
+            self.lines.append("Stopped. The answers received so far are cached: running again picks up from there.")
+        self.code = code
+
+    def stop(self) -> None:
+        """End the run. Nothing is lost: every model answer is cached as it arrives."""
+        if self.proc.poll() is None:
+            self.stopped = True
+            self.proc.terminate()
 
     def report(self) -> dict | None:
         """The run report's unsure list (and counts), once build_pack has printed where it is."""
@@ -637,8 +647,8 @@ def make_handler(app: App, port: int):
                     raise ValueError("a dropped file is sent as its own bytes (application/octet-stream)")
                 return self.json(app.upload(q.get("name", ""), q.get("folder", ""), self.chunks()))
             if m == ("POST", "/api/quit"):
-                if app.run and app.run.code is None:
-                    app.run.proc.terminate()
+                if app.run:
+                    app.run.stop()
                 if app.reader:
                     app.reader.stop("the desk was closed")
                 self.json({"closed": True})
@@ -691,15 +701,19 @@ def make_handler(app: App, port: int):
                     raise ValueError(f"the pipeline is still running on {app.run.manifest}")
                 app.run = Run(rel)
                 return self.json({"started": rel})
+            if m == ("POST", "/api/run/stop"):
+                if app.run:
+                    app.run.stop()
+                return self.json({"stopping": bool(app.run and app.run.stopped and app.run.code is None)})
             if m == ("GET", "/api/run"):
                 r = app.run
                 if r is None:
-                    return self.json({"lines": [], "next": 0, "done": True, "code": None})
+                    return self.json({"lines": [], "next": 0, "done": True, "code": None, "stopped": False})
                 start = int(q.get("from", 0))
                 lines = r.lines[start:]
                 done = r.code is not None
                 return self.json({"manifest": r.manifest, "lines": lines, "next": start + len(lines), "done": done, "code": r.code,
-                                  "report": r.report() if done else None})
+                                  "stopped": r.stopped, "report": r.report() if done else None})
             self.json({"error": f"no {self.command} {path}"}, 404)
 
     return Handler

@@ -30,6 +30,8 @@ from pathlib import Path
 from dotenv import load_dotenv
 from PIL import Image
 
+from pipeline.atomic import move_into_place, temp_name
+
 ROOT = Path(__file__).resolve().parent.parent
 load_dotenv(ROOT / ".env")
 
@@ -82,6 +84,22 @@ class CallLog:
 
 
 CALLS = CallLog()
+
+
+def _save(cache_file: Path, answer: dict) -> None:
+    """Cache an answer all or nothing: a run stopped mid-write (the desk's Stop) leaves no half file. Never
+    raises: the answer was received (and paid for), so the run goes on with it even if it is not cached."""
+    tmp = temp_name(cache_file, ".tmp")
+    try:
+        CACHE_DIR.mkdir(parents=True, exist_ok=True)
+        tmp.write_text(json.dumps(answer), encoding="utf-8")
+        move_into_place(tmp, cache_file)
+    except OSError as e:
+        log(f"    could not cache {cache_file.name} (a re-run asks again): {short(f'{type(e).__name__}: {e}')}")
+        try:
+            tmp.unlink(missing_ok=True)
+        except OSError:
+            pass
 
 
 def _image_bytes(img: Path | Image.Image) -> bytes:
@@ -146,9 +164,15 @@ class Provider:
         }
         # Any model's cached answer first, so re-runs are repeatable and need no live call.
         for model in models:
-            if cache_files[model].exists():
-                CALLS.records.append(CallRecord(step, model, 0.0, cached=True, ok=True))
-                return json.loads(cache_files[model].read_text(encoding="utf-8"))["text"]
+            try:
+                text = json.loads(cache_files[model].read_text(encoding="utf-8"))["text"]
+            except OSError:  # not there; or, on Windows, being moved into place by another thread this instant
+                continue
+            except (ValueError, KeyError, TypeError):  # cut short by a run stopped while writing it (before writes were whole)
+                log(f"    [{step}] cached answer {cache_files[model].name} is damaged: skipped")
+                continue
+            CALLS.records.append(CallRecord(step, model, 0.0, cached=True, ok=True))
+            return text
 
         last_err = ""
         order = self._models()
@@ -176,8 +200,7 @@ class Provider:
                 log(f"    [{step}] {model} ok in {time.time() - t0:.0f}s")
                 if model == self.model:
                     self._answered()
-                CACHE_DIR.mkdir(parents=True, exist_ok=True)
-                cache_file.write_text(json.dumps({"model": model, "step": step, "temperature": temperature, "text": text}), encoding="utf-8")
+                _save(cache_file, {"model": model, "step": step, "temperature": temperature, "text": text})
                 return text
         raise RuntimeError(f"model call failed after retries: {last_err}")
 

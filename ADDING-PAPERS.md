@@ -212,6 +212,8 @@ the desk's own lines in the manifest (the next write would put them back).
 
 **Run the pipeline** (after writing, or step 5 of the bar, on a manifest the desk wrote) runs step 7,
 shows its log as it goes and, at the end, the run report's **Unsure** list. Carry on from step 8.
+**Stop** (beside "running") ends a run; every model answer is cached as it arrives, so running again
+picks up where it stopped.
 
 ## 1. Download the uploads
 
