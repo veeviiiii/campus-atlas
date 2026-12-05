@@ -238,6 +238,16 @@ class Copies(Desk):
         self.assertEqual(out["one.pdf#1"]["duplicate"]["of"], "two.pdf#1")  # "Show the other copy"
         self.assertEqual((second["status"], second["session"]), ("use", "2025-26"))
 
+    def test_two_copies_that_print_no_year_are_one_paper_but_not_sure(self):
+        keys = ["one.pdf#1", "two.pdf#1"]
+        desk = decisions.Desk(reads={"one.pdf#1": page(subject="Mathematics II", questions=CPP),
+                                     "two.pdf#1": page(subject="Mathematics II", questions=CPP)})
+        out = suggest.suggestions(desk, keys, COURSES, subjects_for, {})
+        first, second = out["one.pdf#1"]["parts"][0], out["two.pdf#1"]["parts"][0]
+        self.assertEqual((first["status"], first["session"]), ("use", "undated"))  # No year printed is not a year
+        self.assertEqual((second["status"], second["reason"], second["sure"]), ("skip", "duplicate", False))
+        self.assertIn("(or set again in a year one of them does not print: check)", second["notes"][0])
+
     def test_two_copies_that_print_the_same_year_are_sure_and_the_first_is_kept(self):
         keys = ["one.pdf#1", "two.pdf#1", "two.pdf#2"]
         desk = decisions.Desk(reads={"one.pdf#1": page(subject="Mathematics II", date="10/03/2026", questions=CPP),

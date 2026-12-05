@@ -25,7 +25,7 @@ from typing import Callable
 
 from pydantic import BaseModel
 
-from pipeline.desk.decisions import Desk
+from pipeline.desk.decisions import UNDATED, Desk
 from pipeline.manifest import normalize
 from pipeline.validate import ask
 
@@ -123,7 +123,7 @@ class Seen:
         """The sittings this paper may belong to: its test in its year when both are known, and in any
         case its test within its file (one file of internals is most often one sitting)."""
         out = {("f", self.source, self.kind)}
-        when = self.session if self.session and self.session != "undated" else self.date
+        when = self.session if self.session and self.session != UNDATED else self.date
         if self.kind and when:
             out.add(("s", self.kind, when))
         return out
@@ -320,9 +320,14 @@ def same_questions(a: list[str], b: list[str]) -> bool:
     return hits >= COPY_MIN and hits >= COPY_SHARE * len(a)
 
 
+def _year(s: dict) -> str:
+    """The year a suggestion has from the paper or its file name: its session or date, "" when no year is printed."""
+    return ("" if s["session"] == UNDATED else s["session"]) or s["date"]
+
+
 def _printed(s: dict) -> int:
     """How much a suggestion knows of what a paper must print: its year, its test, its subject."""
-    return bool(s["session"] or s["date"]) + bool(s["kind"]) + bool(s["subject"] or s["new_subject"])
+    return bool(_year(s)) + bool(s["kind"]) + bool(s["subject"] or s["new_subject"])
 
 
 def _label(key: str, i: int, n: int) -> str:
@@ -349,7 +354,7 @@ def mark_copies(desk: Desk, keys: list[str], out: dict[str, dict]) -> None:
                     continue
                 if s["course"] and o["course"] and (s["course"], s["semester"]) != (o["course"], o["semester"]):
                     continue
-                mine, theirs = s["session"] or s["date"], o["session"] or o["date"]
+                mine, theirs = _year(s), _year(o)
                 here, there = _label(key, i, len(sug["parts"])), _label(okey, oi, len(out[okey]["parts"]))
                 if mine and theirs and mine != theirs:
                     s["notes"].append(f"the same questions as {there}, which prints {theirs}: set again in another year, so both are kept")
