@@ -110,6 +110,12 @@ course takes the course and semester of the page before it.
   semester, the exam or the year, the suggestion takes it from the file name, and its notes say so
   ("year from the file name"). What the paper prints always wins; a file name that disagrees adds a
   note to look at. A file name with only a year (`2k25`) is never sure: check the session it worked out.
+- **Two years in a row are the session.** `2023 2024` or `2023 & 2024`, printed on the paper or in
+  the file's own name (`Mid Term 2023 2024.pdf`), is taken as the session 2023-24, with a note, and is
+  never sure: it most often is the session, not always. Not when one of the years is in a folder's
+  name (it may be the batch's), the path says "batch", or the file name has a month too. Two years
+  that do not follow each other (`2022 2024`) in the year or the file name give no session: the paper
+  is held back for its year.
 - **What the desk works out about subjects.** After the pages are read, the model is asked a few
   more questions, in words only (no picture is sent), and each answer is a suggestion with a note
   saying how it was reached:

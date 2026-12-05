@@ -53,7 +53,15 @@ class Parsing(unittest.TestCase):
             "Third Semester Test-II 2024.pdf": (3, "mst2", None, "2024"),
             "Sem 4/2023-24/MST 2.pdf": (4, "mst2", "2023-24", None),  # folders count too
             "MST-1 Dec 2024.pdf": (None, "mst1", None, "2024-12"),
-            "II Sem Mid Term 2023 2024.pdf": (2, None, None, None),  # two years: neither
+            "II Sem Mid Term 2023 2024.pdf": (2, None, "2023-24", None),  # two years in a row: most often the session
+            "MST-2 2k23_2k24.pdf": (None, "mst2", "2023-24", None),
+            "II Sem Mid Term 2022 2024.pdf": (2, None, None, None),  # two years apart: neither
+            "Sem 2/Mid Term 2023 2024.pdf": (2, None, "2023-24", None),
+            "2023/Sem 3 MST-1 2024.pdf": (3, "mst1", None, None),  # one year from a folder: maybe the batch's
+            "Batch 2023 MST-1 2024.pdf": (None, "mst1", None, None),
+            "MST-1 Sep 2024 2023.pdf": (None, "mst1", None, None),  # a month: not the two years
+            "MCA 2024 Sem 3 MST-1 15.09.2025.pdf": (3, "mst1", None, None),  # a date too (2024: the batch's)
+            "MCA 2024 Sem 3 MST-1 15_09_2025.pdf": (3, "mst1", None, None),
             "PYQ.pdf": (None, None, None, None),
         }
         got = {k: tuple(suggest.from_name(k)[f] for f in ("semester", "kind", "session", "date")) for k in cases}
@@ -195,15 +203,41 @@ class Suggestions(unittest.TestCase):
         desk = decisions.Desk(reads={
             "a.pdf#1": reading(("question paper", paper(**full, year="2022"))),  # a year alone, where a session is printed
             "a.pdf#2": reading(("question paper", paper(**full, date="Dec-25"))),  # a two-digit year with no day
-            "Sem 5 MST2 2023 2024.pdf#1": reading(("question paper", paper(**full))),  # two years: which one is unclear
+            "Sem 5 MST2 2022 2024.pdf#1": reading(("question paper", paper(**full))),  # two years apart: which is unclear
         })
-        out = self.suggestions(desk, ["a.pdf#1", "a.pdf#2", "Sem 5 MST2 2023 2024.pdf#1"])
+        out = self.suggestions(desk, ["a.pdf#1", "a.pdf#2", "Sem 5 MST2 2022 2024.pdf#1"])
         for key, note in (("a.pdf#1", '"2022" is printed, but no year could be read from it: set Session'),
                           ("a.pdf#2", '"Dec-25" is printed, but no year could be read from it: set Session'),
-                          ("Sem 5 MST2 2023 2024.pdf#1", "the file name has 2023 and 2024: pick the session")):
+                          ("Sem 5 MST2 2022 2024.pdf#1", "the file name has 2022 and 2024: pick the session")):
             s = out[key]["parts"][0]
             self.assertEqual((s["status"], s["reason"], s["session"]), ("held", "no year", ""), key)
             self.assertIn(note, s["notes"])
+
+    def test_two_years_in_a_row_are_taken_as_the_session_but_checked(self):
+        full = dict(exam_title="Internal Test II", subject_name="DE", course_name="M.Tech (AIDS)", semester="Semester-V")
+        desk = decisions.Desk(reads={
+            "a.pdf#1": reading(("question paper", paper(**full, year="2023 2024"))),
+            "a.pdf#2": reading(("question paper", paper(**full, date="2023 & 2024"))),
+            "a.pdf#3": reading(("question paper", paper(**full, date="Nov, 2022 - Feb, 2023"))),  # a month: the date says
+            "Sem 5 MST2 2023 2024.pdf#1": reading(("question paper", paper(**full))),
+        })
+        out = self.suggestions(desk, ["a.pdf#1", "a.pdf#2", "a.pdf#3", "Sem 5 MST2 2023 2024.pdf#1"])
+        want = {"a.pdf#1": ("2023-24", "", '"2023 2024" is printed: taken as the session 2023-24'),
+                "a.pdf#2": ("2023-24", "", '"2023 & 2024" is printed: taken as the session 2023-24'),
+                "Sem 5 MST2 2023 2024.pdf#1": ("2023-24", "", "the file name has 2023 and 2024: taken as the session 2023-24")}
+        for key, (session, date, note) in want.items():
+            s = out[key]["parts"][0]
+            self.assertEqual((s["status"], s["session"], s["date"], s["sure"]), ("use", session, date, False), key)
+            self.assertIn(note, s["notes"])
+        ranged = out["a.pdf#3"]["parts"][0]  # as before: the session from the month, nothing to check
+        self.assertEqual((ranged["session"], ranged["date"], ranged["sure"]), ("2022-23", "2022-11", True))
+        self.assertFalse([n for n in ranged["notes"] if "taken as the session" in n])
+        self.assertIsNone(suggest.session_from_years("2022 2024"))
+        self.assertIsNone(suggest.session_from_years("Batch 2023-2028, 2024"))  # three years: none is the session
+        self.assertIsNone(suggest.session_from_years("Batch 2023-28, 2024"))
+        kept = self.suggestions(decisions.Desk(reads={"a.pdf#1": reading(("question paper", paper(**full, year="2023 2024", date="2024")))}),
+                                ["a.pdf#1"])["a.pdf#1"]["parts"][0]  # a year printed on its own is kept
+        self.assertEqual((kept["session"], kept["date"]), ("2023-24", "2024"))
 
 
 class StandIn(Provider):
