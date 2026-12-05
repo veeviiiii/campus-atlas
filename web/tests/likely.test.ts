@@ -99,6 +99,21 @@ test("a paper with no year counts as an exam, and never as coming before or afte
   assert.match(scoreRule(exams), /20 if it came back in an End Sem,/);
 });
 
+test("a paper that prints no date but whose session is known counts as its year, in order", () => {
+  const subject = physics();
+  const lasers = subject.units[2].topics[0];
+  lasers.questions.push({ ...lasers.questions[0], id: "physics-end-2024-25-q4", exam: "end-2024-25", repeat_of: [] });
+  lasers.questions[0].repeat_of = [{ id: "physics-end-2024-25-q4", type: "exact" }];
+  lasers.is_repeat = true;
+  const exams = [...EXAMS, { id: "end-2024-25", name: "End Sem", date: null, session: "2024-25" }];
+  const ranked = rankTopics(exams, subject).find((t) => t.topic.id === "lasers");
+  assert.deepEqual(ranked?.reasons.slice(0, 2), [
+    "Asked in 2 of 4 papers (2 of 2 years): 2 End Sems",
+    "Came back from End Sem 2024-25 in End Sem 2025-26, word for word",
+  ]);
+  assert.doesNotMatch(basedOn(subjectExams(exams, subject)), /no year/);
+});
+
 test("papers set in another semester count, and the note says how many", () => {
   const moved = [
     { id: "mst1-2024-25", name: "MST-1", date: "2025-03", session: "2024-25" },

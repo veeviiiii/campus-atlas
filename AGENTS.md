@@ -40,7 +40,9 @@ to navigate.
    (Papers, Likely topics). Static site. Done.
 2. More papers: one pack holds every year of a course-semester (done: exam ids mst1/mst2/mst3/end for the
    first year added, <kind>-<session> such as mst1-2024-25 for every other year; year chips on the
-   Papers tab; a date is just the year when no paper prints the month; a paper that prints no year
+   Papers tab; a date is just the year when no paper prints the month, and null when no paper prints a
+   date but the session is known (printed, in the file name, or known to the maintainer): it goes in
+   <kind>-<session> with the other papers of that test and year; a paper that prints no year
    goes in <kind>-undated (end-undated-2 for a second one of the same subject), date and session
    null, shown under "Year not printed" and never placed before or after another paper; a subject
    the syllabus moved keeps all its papers in the semester it is in now, the older ones with
@@ -150,8 +152,9 @@ D. Tests (no API key, no model calls): `python -m unittest discover -s pipeline/
    (needs its keys in web/.env.test.local; skipped without them, never part of CI).
    .github/workflows/check.yml runs both on pushes to main and on pull requests.
 
-Pack schema 1.3 (packs/<college>/<course>-sem<N>.json, all years): college, course, sources.exams
-[{id, name, date, session, set_in_semester?}] (date and session null for a paper with no year printed;
+Pack schema 1.4 (packs/<college>/<course>-sem<N>.json, all years): college, course, sources.exams
+[{id, name, date, session, set_in_semester?}] (date null with a session for a paper that prints no date;
+date and session null for a paper with no year printed, so test session, not date, for that;
 set_in_semester only for a paper set in another semester), subjects[] -> units[] (blind_spot) -> topics[] (exams_count, is_repeat, total_marks,
 questions[] with id, exam, text, marks, has_table, table_markdown, sub_parts, page_ref,
 repeat_of [{id, type: exact|near|same-topic}], confidence), unsure[], stats, harness (models, eval).

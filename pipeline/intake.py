@@ -49,7 +49,9 @@ course:
 # The first year you add uses the ids mst1 / mst2 / end (mst3 for a third mid-sem). Every other
 # year adds its session:
 #   - {{id: end-2024-25, name: End Sem, date: "2025-01", session: "2024-25"}}
-# date: year and month the exam was held, or just the year ("2025") if no paper prints the month.
+# date: year and month the exam was held, or just the year ("2025") if no paper prints the month,
+# or null if no paper prints a date (then give its session):
+#   - {{id: mst2-2024-25, name: MST-2, date: null, session: "2024-25"}}
 # session: academic year (July to June).
 # A paper that prints no year at all: {{id: end-undated, name: End Sem, date: null, session: null}}
 # (a second one of the same subject goes in end-undated-2).
@@ -175,7 +177,7 @@ def check(path: Path) -> bool:
     try:
         check_exams(m)
     except (ValueError, KeyError, TypeError) as e:
-        problems.append(f"exams: {e} (dates look like \"2025-10\" or \"2025\", sessions like \"2025-26\"; no year printed: <kind>-undated with date: null)")
+        problems.append(f"exams: {e} (dates look like \"2025-10\" or \"2025\", sessions like \"2025-26\"; no date printed: date: null with its session; no year printed: <kind>-undated with date and session null)")
     exam_ids = {e.get("id") for e in m.get("exams") or []}
     subject_ids = {s.get("id") for s in m.get("subjects") or []}
     used_subjects, used_exams = set(), set()

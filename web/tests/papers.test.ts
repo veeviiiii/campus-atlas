@@ -5,6 +5,7 @@ import { EXAMS, physics } from "./fixture";
 import {
   cameBackMap,
   examDate,
+  examHeading,
   examKind,
   examLabels,
   examName,
@@ -93,6 +94,31 @@ test("papers with no year printed: no session, a label of their own, listed afte
     papersOf(noYear, s).map((p) => p.exam.id),
     ["end", "mst2", "mst1", "end-undated"], // newest first; the paper with no year goes last
   );
+});
+
+test("a paper that prints no date but whose session is known goes with its year, not under no year", () => {
+  const noDate = [
+    ...EXAMS,
+    { id: "end-2024-25", name: "End Sem", date: null, session: "2024-25" },
+    { id: "mst1-2024-25", name: "MST-1", date: null, session: "2024-25" },
+  ];
+  assert.equal(isUndated(noDate[3]), false);
+  assert.equal(sessionOf(noDate[3]), "2024-25");
+  assert.equal(examWhen(noDate[3]), "2024-25");
+  assert.deepEqual(sessionsOf(noDate), ["2025-26", "2024-25"]);
+  assert.deepEqual(
+    inOrder(noDate).map((e) => e.id),
+    ["mst1-2024-25", "end-2024-25", "mst1", "mst2", "end"], // by session, then MST-1 before End Sem
+  );
+  assert.equal(examLabels(noDate)["end-2024-25"], "End Sem 2024-25");
+  assert.equal(examsSummary(noDate), "2025-26 · 2024-25"); // no "with no year"
+  const one = [noDate[4], noDate[3]];
+  assert.equal(examsSummary(one), "MST-1 2024-25 · End Sem 2024-25");
+  // A heading names the year once: from the label when the pack has several years, else after it.
+  assert.equal(examHeading(examLabels(one)["mst1-2024-25"], noDate[4]), "MST-1 · 2024-25");
+  assert.equal(examHeading(examLabels(noDate)["mst1-2024-25"], noDate[4]), "MST-1 2024-25");
+  assert.equal(examHeading("MST-2", EXAMS[2]), "MST-2 · Dec 2025");
+  assert.equal(examHeading("End Sem, no year", { date: null, session: null }), "End Sem, no year");
 });
 
 test("a paper set in another semester: its name says so, and it sits in its own half of the session", () => {

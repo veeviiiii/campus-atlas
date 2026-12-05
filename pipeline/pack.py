@@ -186,7 +186,7 @@ def build_pack(manifest_path: Path, workers: int = 4) -> Path:
     back = [(q, r) for q in all_q for r in q["repeat_of"] if exam_kind(q["exam"]) == "end" and r["id"] in placed]
     p = get_provider()
     pack = {
-        "schema_version": "1.3",
+        "schema_version": "1.4",
         "college": m["college"],
         "course": m["course"],
         "sources": {

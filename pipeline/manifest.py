@@ -101,19 +101,24 @@ def check_exams(m: dict) -> None:
     here = (m.get("course") or {}).get("semester")
     for e in m["exams"]:
         other = e.get("set_in_semester")
-        if other is not None and e.get("date") is None:
-            raise ValueError(f"exam {e['id']!r}: a paper set in another semester needs the year it was set (give it a date)")
         if is_undated(str(e["id"])):  # no year printed: nothing to place it in time
+            if other is not None:
+                raise ValueError(f"exam {e['id']!r}: a paper set in another semester needs the session it was set in")
             if e.get("date") is not None or e.get("session") is not None:
                 raise ValueError(f"exam {e['id']!r} is for papers with no year printed: give it date: null and session: null")
             e["date"] = e["session"] = None
             continue
-        if e.get("date") is None:
-            raise ValueError(f"exam {e['id']!r} has no date: if no paper prints the year, call it {exam_kind(str(e['id']))}-undated")
-        if not re.fullmatch(r"\d{4}(-\d{2})?", str(e["date"])):
+        if e.get("date") is None:  # no paper prints the date: its session (printed "2025-26", or known) places it
+            e["date"] = None
+            if e.get("session") is None:
+                raise ValueError(f"exam {e['id']!r} has no date and no session: give it session: \"2025-26\""
+                                 f" (or, if no paper prints the year, call it {exam_kind(str(e['id']))}-undated)")
+        elif not re.fullmatch(r"\d{4}(-\d{2})?", str(e["date"])):
             raise ValueError(f"exam {e['id']!r}: date {e['date']!r} should look like \"2025-10\" (or \"2025\" when the month is not printed)")
-        if "session" not in e:
+        if "session" not in e or e["session"] is None:
             e["session"] = session_of(e["date"])
+        if not re.fullmatch(r"\d{4}-\d{2}", str(e["session"])) or int(str(e["session"])[5:]) != (int(str(e["session"])[:4]) + 1) % 100:
+            raise ValueError(f"exam {e['id']!r}: session {e['session']!r} should look like \"2025-26\" (July 2025 to June 2026)")
         kind = exam_kind(e["id"])
         if other is not None:  # set in another semester of the course: its id says which
             if not isinstance(other, int) or isinstance(other, bool) or other < 1 or other == here:

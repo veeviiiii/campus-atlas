@@ -470,16 +470,17 @@ function dateCellHTML(ps) {
   if (!x) return `<input type="text" disabled placeholder="pick course, semester, exam and session">`;
   if (x.several) return `<input type="text" disabled placeholder="— several exams selected —">`;
   if (x.undated) return `<input type="text" disabled placeholder="none: no year printed">`;
-  if (x.inManifest) return `<input type="text" disabled value="${esc(x.inManifest.date)}">`;
-  return `<input type="text" data-f="date" value="${esc(S.state.exam_dates[x.key] || "")}" placeholder="2024-12, or 2024 if no paper prints the month">`;
+  if (x.inManifest) return `<input type="text" disabled value="${esc(x.inManifest.date)}" placeholder="no date printed">`;
+  return `<input type="text" data-f="date" value="${esc(S.state.exam_dates[x.key] || "")}" placeholder="2024-12, 2024, or empty if no paper prints it">`;
 }
 function dateHint(ps) {
   const x = oneExam(ps);
   if (!x || x.several) return "";
   if (x.undated) return "The site lists it under Year not printed.";
-  if (x.inManifest) return `Already in the manifest as <code>${esc(x.inManifest.id)}</code>; the desk keeps its date.`;
+  if (x.inManifest) return `Already in the manifest as <code>${esc(x.inManifest.id)}</code>; the desk keeps ${x.inManifest.date ? "its date" : "it with no date"}.`;
   const d = S.state.exam_dates[x.key] || "";
-  return d && !/^\d{4}(-\d{2})?$/.test(d) ? `<span class="error">Looks like "2024-12" or "2024".</span>` : "Shared by every page of this exam.";
+  if (d && !/^\d{4}(-\d{2})?$/.test(d)) return `<span class="error">Looks like "2024-12" or "2024".</span>`;
+  return d ? "Shared by every page of this exam." : `Shared by every page of this exam. Empty: no paper prints a date, and it goes in as ${esc(kindName(x.d.kind))} ${esc(x.d.session)}.`;
 }
 function sessionHint(ps) {
   const s = common(ps.map((p) => p.d.session));
@@ -1415,7 +1416,7 @@ function problemsHTML(list, cls) {
 }
 
 function targetHTML(t) {
-  const exams = t.exams.map((e) => `<li>${{ add: "+ add", update: "~ update", kept: "= already there:" }[e.state]} <code>${esc(e.id)}</code> ${esc(e.name)}, ${e.date === null ? "no year printed" : `${esc(e.date)} (${esc(e.session)})`}</li>`).join("");
+  const exams = t.exams.map((e) => `<li>${{ add: "+ add", update: "~ update", kept: "= already there:" }[e.state]} <code>${esc(e.id)}</code> ${esc(e.name)}, ${e.session === null ? "no year printed" : e.date === null ? `${esc(e.session)}, no date printed` : `${esc(e.date)} (${esc(e.session)})`}</li>`).join("");
   const subs = t.subjects.map((s) => `<li>+ add subject <code>${esc(s.id)}</code> ${esc(s.name)}${s.aliases.length ? ` (also: ${s.aliases.map(esc).join(", ")})` : ""}</li>`).join("");
   const files = t.files.map((f) => `<li><code>${esc(f.file)}</code> → <code>${esc(f.exam)}</code> (${esc(f.exam_name)}), ${f.pages.length} page${f.pages.length > 1 ? "s" : ""}${f.exists ? " <span class='muted'>(rewrites the desk's earlier copy)</span>" : ""}
       <ul>${f.pages.map((p) => `<li class="small">p${p.page}: ${esc(subjectName(t.course, t.semester, p.subject))}${p.continues ? " (continued)" : ""} <span class="muted">← ${esc(p.label)}</span></li>`).join("")}</ul></li>`).join("");

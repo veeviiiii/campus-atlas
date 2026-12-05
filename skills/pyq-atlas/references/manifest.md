@@ -31,15 +31,18 @@ Rules:
 - Exam ids: `mst1`, `mst2`, `mst3` (a third mid-sem) and `end` for the first year you add; every other year adds its session,
   e.g. `mst1-2024-25`. Never rename the first year's ids: question ids, cached model answers and
   links depend on them. A year with no MST-2 paper simply leaves it out.
-- `date` is the year and month (`"2025-10"`), or just the year (`"2025"`) when no paper prints the month.
+- `date` is the year and month (`"2025-10"`), or just the year (`"2025"`) when no paper prints the month,
+  or `null` when no paper of that sitting prints a date: `{id: mst2-2023-24, name: MST-2, date: null,
+  session: "2023-24"}`. Never guess a date. A paper that prints no year at all is
+  `{id: end-undated, name: End Sem, date: null, session: null}` (a second one: `end-undated-2`).
   Exams are ordered by session, then MST-1, MST-2, MST-3, End Sem.
 - `session` is the academic session (July to June), e.g. `"2024-25"`. If left out it is worked out from
-  `date`, so a year-only date needs it.
+  `date`, so a year-only or null date needs it.
 - A subject the syllabus moved to another semester keeps its older papers with the semester it is in
   now. Such a paper's exam says where it was set: `set_in_semester: 5` in the Semester 4 manifest, with
   the semester in the id (`{id: mst2-2025-26-sem5, name: MST-2, date: "2025-10", session: "2025-26",
-  set_in_semester: 5}`), so it never takes the id of this semester's own sitting that year. It needs a
-  date, and a semester of the other parity (an odd one in an even semester's manifest, or the reverse):
+  set_in_semester: 5}`), so it never takes the id of this semester's own sitting that year. It needs its
+  session, and a semester of the other parity (an odd one in an even semester's manifest, or the reverse):
   within its session it then sorts before this semester's sittings when the other semester is odd (July
   to December), after them when it is even.
 - `skip: "why"` on a page leaves it out (no subject on that page): for a page that is read in another

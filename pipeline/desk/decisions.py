@@ -58,7 +58,7 @@ class Desk:
     version: int = VERSION
     pages: dict[str, Page] = field(default_factory=dict)  # "<source>#<page>" -> Page
     subjects: dict[str, list[dict]] = field(default_factory=dict)  # "<course>/<sem>" -> new subjects [{id, name, aliases}]
-    exam_dates: dict[str, str] = field(default_factory=dict)  # exam_key() -> "2024-12" or "2024"
+    exam_dates: dict[str, str] = field(default_factory=dict)  # exam_key() -> "2024-12" or "2024"; none: no date printed
     written: dict[str, dict] = field(default_factory=dict)  # manifest path in the repo -> {files, exams, subjects}
     reads: dict[str, dict] = field(default_factory=dict)  # "<source>#<page>" -> the model's reading (reader.py)
     judged: dict[str, dict] = field(default_factory=dict)  # {"names": {"<course>/<sem>": {name key: answer}}, "subjects": {"<key>:<part>": answer}}
