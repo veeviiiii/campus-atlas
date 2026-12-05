@@ -2,6 +2,7 @@
 
 import json
 import re
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from pipeline.corrections import Corrections, apply as apply_corrections, audit_summary, load as load_corrections, unknown_pages
@@ -69,10 +70,29 @@ def blind_spot(exams: set[str]) -> bool:
     return "end" in kinds and not kinds & MIDS
 
 
-def build_subject(m: dict, sid: str, workers: int, corr: Corrections | None = None) -> tuple[dict, list[dict], dict]:
+def load_subject(m: dict, sid: str) -> tuple[dict, dict, list[dict]]:
+    """The subject's extracted file, its manifest entry and its questions (all years)."""
     ex = json.loads((work_dir(m) / "extracted" / f"{sid}.json").read_text(encoding="utf-8"))
     subj = next(s for s in m["subjects"] if s["id"] == sid)
-    questions = [q for p in ex["papers"] for q in p["questions"]]
+    return ex, subj, [q for p in ex["papers"] for q in p["questions"]]
+
+
+def group_all(m: dict, sids: list[str], workers: int) -> dict[str, tuple]:
+    """Steps 7-8 for every subject at once (`workers` at a time): each is one long model call, often
+    minutes of thinking, and one subject's grouping never depends on another's."""
+
+    def group(sid: str) -> tuple:
+        _, subj, questions = load_subject(m, sid)
+        print(f"  {sid}: grouping {len(questions)} questions", flush=True)
+        return group_subject(subj["name"], questions, sessions(m, {q["exam"] for q in questions}))
+
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        return dict(zip(sids, pool.map(group, sids)))
+
+
+def build_subject(m: dict, sid: str, workers: int, corr: Corrections | None = None, grouped: tuple | None = None) -> tuple[dict, list[dict], dict]:
+    """One subject of the pack. `grouped` is its group_subject answer when group_all already asked for it."""
+    ex, subj, questions = load_subject(m, sid)
     unsure = [{**u, "subject": sid} for u in ex.get("unsure", [])]
     order = exam_order(m)
     print(f"  {sid}: {len(questions)} questions", flush=True)
@@ -80,7 +100,7 @@ def build_subject(m: dict, sid: str, workers: int, corr: Corrections | None = No
     by_id = {q["id"]: q for q in questions}
 
     # steps 7-8: units and topics (bottom-up; no syllabus available for this batch), all years together
-    grouping, missing, gerr = group_subject(subj["name"], questions, sessions(m, {q["exam"] for q in questions}))
+    grouping, missing, gerr = grouped or group_subject(subj["name"], questions, sessions(m, {q["exam"] for q in questions}))
     for qid in missing:
         q = by_id[qid]
         unsure.append({"subject": sid, "page_ref": q["page_ref"], "step": "group", "error": gerr or "not placed in any topic", "raw": q["text"]})
@@ -165,11 +185,15 @@ def build_pack(manifest_path: Path, workers: int = 4) -> Path:
     applied, audited_questions, pages = [], 0, set()
     if corr:
         unsure += [{"subject": "", "page_ref": "", "step": "corrections", "error": x, "raw": ""} for x in unknown_pages(corr, m)]
+    sids = []
     for s in m["subjects"]:
         if not (work_dir(m) / "extracted" / f"{s['id']}.json").exists():
             print(f"  {s['id']}: no extracted file, skipped", flush=True)
             continue
-        subject, u, h = build_subject(m, s["id"], workers, corr)
+        sids.append(s["id"])
+    groups = group_all(m, sids, workers)
+    for sid in sids:
+        subject, u, h = build_subject(m, sid, workers, corr, groups[sid])
         subjects.append(subject)
         unsure += u
         dropped += h["dropped_bleed_through"]

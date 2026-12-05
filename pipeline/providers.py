@@ -8,6 +8,11 @@ Switch with MODEL_PROVIDER in .env:
 Every call runs at temperature 0 (a retry at RETRY_TEMPERATURE), is logged (for the run report) and
 cached on disk under data/work/cache/ so re-runs are cheap and repeatable.
 
+A busy model (503, 429, timeouts) is tried again after a pause. With FALLBACK_MODEL_ID set, MODEL_ID gets
+two tries per call before the fallback is asked. When REST_AFTER of its tries in a row have failed, the
+calls that follow ask the fallback first for REST_S seconds (twice as long each time it keeps failing,
+up to MAX_REST_S), so a model that is down does not hold up every call; its next answer ends that.
+
 The intake desk may read pages with another model (DESK_MODEL_ID in .env) to pre-fill fields the
 maintainer then confirms; packs are always built with MODEL_ID.
 """
@@ -17,6 +22,7 @@ import hashlib
 import io
 import json
 import os
+import threading
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -30,7 +36,9 @@ load_dotenv(ROOT / ".env")
 CACHE_DIR = ROOT / "data" / "work" / "cache"
 MAX_IMAGE_SIDE = 2048  # pages are rendered at 200 dpi; downscale only for transport
 MAX_ATTEMPTS = 6  # per model
-PRIMARY_ATTEMPTS_WITH_FALLBACK = 3
+PRIMARY_ATTEMPTS_WITH_FALLBACK = 2
+REST_AFTER = 4  # tries of MODEL_ID that failed in a row (two calls' worth, over all calls) before it rests
+REST_S, MAX_REST_S = 120, 600  # how long the calls that follow then ask the fallback first
 RETRY_TEMPERATURE = 0.5  # at temperature 0 a prompt that sends the model into endless thinking does so every time
 REQUEST_TIMEOUT_S = 600  # the Gemini SDK also sends this as the server's deadline (X-Server-Timeout); the biggest
 # groupings, thinking included, ran past 240 s when the API was busy and were cut off with 504 every time
@@ -39,6 +47,11 @@ RETRYABLE = ("429", "500", "502", "503", "504", "RESOURCE_EXHAUSTED", "UNAVAILAB
 
 def log(msg: str) -> None:
     print(msg, flush=True)
+
+
+def short(err: str) -> str:
+    """An error for the log, without the JSON body the API appends: "ServerError: 503 UNAVAILABLE."."""
+    return err.split(" {", 1)[0][:120]
 
 
 @dataclass
@@ -85,9 +98,39 @@ class Provider:
     name = "base"
     model = ""
     fallback = ""  # optional second open-weight model, used only when `model` keeps failing
+    _lock = threading.Lock()  # the pipeline's calls run in several threads at once
+    _failures = 0  # tries of `model` that failed in a row, over all calls
+    _rest_until = 0.0  # time.monotonic() until which `fallback` is asked first: `model` kept failing
+    _rest_s = REST_S  # how long the next rest lasts
 
     def _generate(self, prompt: str, images: list[bytes], model: str, temperature: float) -> str:
         raise NotImplementedError
+
+    def _models(self) -> list[str]:
+        """The models to ask, in order: `model` then `fallback`, the other way round while `model` rests."""
+        models = list(dict.fromkeys(m for m in (self.model, self.fallback) if m))
+        with self._lock:
+            resting = len(models) > 1 and time.monotonic() < self._rest_until
+        return models[::-1] if resting else models
+
+    def _failed(self) -> None:
+        """A try of `model` failed. REST_AFTER in a row: ask the fallback first for a while (longer each time)."""
+        with self._lock:
+            now = time.monotonic()
+            self._failures += 1
+            if self._failures < REST_AFTER or now < self._rest_until:  # or another call already sent it to rest
+                return
+            self._failures, self._rest_until, minutes = 0, now + self._rest_s, self._rest_s / 60
+            self._rest_s = min(MAX_REST_S, self._rest_s * 2)
+        log(f"    {self.model} keeps failing: asking {self.fallback} first for the next {minutes:g} min")
+
+    def _answered(self) -> None:
+        """`model` answered: it is asked first again."""
+        with self._lock:
+            rested = self._rest_s != REST_S
+            self._failures, self._rest_until, self._rest_s = 0, 0.0, REST_S
+        if rested:
+            log(f"    {self.model} answers again: asking it first")
 
     def generate(self, prompt: str, images: list[Path | Image.Image] | None = None, step: str = "") -> str:
         """Send a prompt (+ page images) and return the raw text reply. Cached and logged.
@@ -108,10 +151,11 @@ class Provider:
                 return json.loads(cache_files[model].read_text(encoding="utf-8"))["text"]
 
         last_err = ""
-        for model in models:
+        order = self._models()
+        for model in order:
             cache_file = cache_files[model]
             # With a fallback available, give up on the primary sooner (it is often overloaded).
-            attempts = PRIMARY_ATTEMPTS_WITH_FALLBACK if model == self.model and self.fallback else MAX_ATTEMPTS
+            attempts = PRIMARY_ATTEMPTS_WITH_FALLBACK if model == self.model and len(order) > 1 else MAX_ATTEMPTS
             for attempt in range(attempts):
                 t0 = time.time()
                 temperature = 0.0 if attempt == 0 else RETRY_TEMPERATURE
@@ -120,13 +164,18 @@ class Provider:
                 except Exception as e:  # network / quota / overload errors: back off and retry
                     last_err = f"{type(e).__name__}: {e}"
                     CALLS.records.append(CallRecord(step, model, time.time() - t0, cached=False, ok=False, error=last_err[:200]))
-                    log(f"    [{step}] {model} attempt {attempt + 1} failed: {last_err[:80]}")
+                    log(f"    [{step}] {model} try {attempt + 1} of {attempts} failed: {short(last_err)}")
                     if not any(s in last_err for s in RETRYABLE):
                         raise
-                    time.sleep(min(30, 5 * 2**attempt))
+                    if model == self.model and len(order) > 1:
+                        self._failed()
+                    if attempt + 1 < attempts:  # no wait before the other model, or before giving up
+                        time.sleep(min(30, 5 * 2**attempt))
                     continue
                 CALLS.records.append(CallRecord(step, model, time.time() - t0, cached=False, ok=True))
                 log(f"    [{step}] {model} ok in {time.time() - t0:.0f}s")
+                if model == self.model:
+                    self._answered()
                 CACHE_DIR.mkdir(parents=True, exist_ok=True)
                 cache_file.write_text(json.dumps({"model": model, "step": step, "temperature": temperature, "text": text}), encoding="utf-8")
                 return text
@@ -188,18 +237,21 @@ class OpenAICompatibleProvider(Provider):
 
 
 _PROVIDERS: dict[str, Provider] = {}
+_PROVIDERS_LOCK = threading.Lock()
 
 
 def get_provider(model: str = "") -> Provider:
     """The provider set in .env. With `model`: one that asks that model first, then FALLBACK_MODEL_ID
-    (the intake desk's DESK_MODEL_ID)."""
-    if model not in _PROVIDERS:
-        kind = os.environ.get("MODEL_PROVIDER", "gemini")
-        p = {"gemini": GeminiProvider, "openai_compatible": OpenAICompatibleProvider}[kind]()
-        if model:
-            p.model = model
-        _PROVIDERS[model] = p
-    return _PROVIDERS[model]
+    (the intake desk's DESK_MODEL_ID). One per model, even when threads ask at once: it counts the
+    model's failed tries over all calls."""
+    with _PROVIDERS_LOCK:
+        if model not in _PROVIDERS:
+            kind = os.environ.get("MODEL_PROVIDER", "gemini")
+            p = {"gemini": GeminiProvider, "openai_compatible": OpenAICompatibleProvider}[kind]()
+            if model:
+                p.model = model
+            _PROVIDERS[model] = p
+        return _PROVIDERS[model]
 
 
 if __name__ == "__main__":

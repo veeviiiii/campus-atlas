@@ -80,6 +80,7 @@ with the error, and anything it cannot verify goes to an "unsure" list. Nothing 
 - **Old syllabus:** only ever a hint for naming units. The pack says which syllabus batch was used,
   and the website labels it as old.
 - **API errors (500 / 503 / 504):** calls are retried with back-off and fall back to
-  `FALLBACK_MODEL_ID` if set. A call that still fails goes to "unsure"; run again later and only the
+  `FALLBACK_MODEL_ID` if set; while `MODEL_ID` keeps failing, the next calls ask the fallback first for
+  a few minutes. A call that still fails goes to "unsure"; run again later and only the
   missing answers are requested.
 - **Handwritten ticks and renumbering:** ignored. Questions are matched by text, never by number.

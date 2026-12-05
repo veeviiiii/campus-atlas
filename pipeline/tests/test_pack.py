@@ -1,10 +1,14 @@
+import json
 import tempfile
+import threading
 import unittest
 from pathlib import Path
+from unittest import mock
 
+from pipeline import pack
 from pipeline.build_pack import about
 from pipeline.manifest import check_exams, exam_order
-from pipeline.pack import blind_spot, came_back, confidence, export_pages, topic_marks
+from pipeline.pack import blind_spot, came_back, confidence, export_pages, group_all, topic_marks
 
 ORDER = {"mst1-2024-25": 0, "end-2024-25": 1, "mst1": 2, "mst2": 3, "end": 4}
 
@@ -52,6 +56,26 @@ class Scoring(unittest.TestCase):
     def test_confidence_drops_with_each_check_it_needed(self):
         self.assertEqual(confidence({}), 0.9)
         self.assertEqual(confidence({"contamination_checked": True, "extract_retried": True}), 0.7)
+
+
+class Grouping(unittest.TestCase):
+    def test_every_subject_is_grouped_at_the_same_time(self):
+        m = {"exams": [{"id": "end", "session": "2025-26"}, {"id": "end-2024-25", "session": "2024-25"}],
+             "subjects": [{"id": "a", "name": "Subject A"}, {"id": "b", "name": "Subject B"}]}
+        both = threading.Barrier(2, timeout=5)  # broken (an error) if the second grouping waits for the first
+
+        def fake_group(name, questions, sessions):
+            both.wait()
+            return name, [q["id"] for q in questions], sessions
+
+        with tempfile.TemporaryDirectory() as tmp:
+            Path(tmp, "extracted").mkdir()
+            for sid, exam in (("a", "end"), ("b", "end-2024-25")):
+                ex = {"papers": [{"questions": [{"id": f"{sid}-q1", "exam": exam}]}]}
+                Path(tmp, "extracted", f"{sid}.json").write_text(json.dumps(ex), encoding="utf-8")
+            with mock.patch.object(pack, "work_dir", lambda _: Path(tmp)), mock.patch.object(pack, "group_subject", fake_group):
+                got = group_all(m, ["a", "b"], workers=4)
+        self.assertEqual(got, {"a": ("Subject A", ["a-q1"], ["2025-26"]), "b": ("Subject B", ["b-q1"], ["2024-25"])})
 
 
 class ReportItems(unittest.TestCase):
