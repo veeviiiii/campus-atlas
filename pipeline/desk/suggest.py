@@ -90,6 +90,17 @@ def parse_session(text: str | None) -> str | None:
     return f"{a}-{b:02d}" if b == (a + 1) % 100 else None
 
 
+def session_from_years(text: str | None) -> str | None:
+    """Two years in a row written apart ('2023 2024', '2023 & 2024', '2k23 2k24'): most often the
+    session, "2023-24". None unless they are the only two years in the text and follow each other."""
+    if not text:
+        return None
+    s = re.sub(r"(?<![a-z0-9])2k(\d{2})(?!\d)", r"20\1", text.lower())  # 2k24 -> 2024
+    s = re.sub(r"(?<!\d)((?:19|20)\d{2})\s*[-–/]\s*(\d{2})(?!\d)", lambda m: f"{m[1]} {m[1][:2]}{m[2]}", s)  # batch 2023-28: 2028 too
+    years = sorted({int(y) for y in re.findall(r"(?<!\d)((?:19|20)\d{2})(?!\d)", s)})
+    return f"{years[0]}-{years[1] % 100:02d}" if len(years) == 2 and years[1] == years[0] + 1 else None
+
+
 def session_from_year(year: int, semester: int | None, kind: str) -> str | None:
     """The session when a paper prints only a year. Odd semesters run July to December (their End Sem
     can fall in December or January, so it is not guessed); even semesters January to June."""
@@ -102,10 +113,9 @@ def session_from_year(year: int, semester: int | None, kind: str) -> str | None:
     return None
 
 
-def from_name(source: str) -> dict:
-    """What a source's path inside the folder says: {"semester", "kind", "session", "date"}, None where
-    it says nothing. 'M.tech_Sem1_ENDSEMQP_2k24-25.pdf' -> semester 1, end, session 2024-25;
-    'Sem 3 Int1 2k25.pdf' -> semester 3, mst1, date 2025; '1st sem ll-internal.pdf' -> semester 1, mst2."""
+def plain_name(source: str) -> str:
+    """A source's path in plain words: no extension, separators as spaces, 2k24 as 2024, Sem1 as sem 1,
+    Int1 as internal 1."""
     s = source.lower()
     s = re.sub(r"\.(pdf|jpe?g|png|webp)$", "", s)
     s = re.sub(r"\(\d+\)", " ", s)  # "(1)": a second download of the same file
@@ -115,14 +125,29 @@ def from_name(source: str) -> dict:
     s = re.sub(r"(\d)(st|nd|rd|th)?(sem)", r"\1\2 \3", s)  # 1stSem -> 1st sem
     s = re.sub(r"(sem|semester)(\d)", r"\1 \2", s)  # Sem1 -> sem 1
     s = re.sub(r"\b(int|internal|mst|test|ut)\s*-?\s*(\d)\b", r"internal \2", s)  # Int1 -> internal 1
-    s = re.sub(r"\b(i{1,3}|l{1,3})\s*-?\s*(int|internal|mst|test)\b", lambda m: f"internal {len(m[1])}", s)  # "ll-internal": II
+    return re.sub(r"\b(i{1,3}|l{1,3})\s*-?\s*(int|internal|mst|test)\b", lambda m: f"internal {len(m[1])}", s)  # "ll-internal": II
+
+
+def from_name(source: str) -> dict:
+    """What a source's path inside the folder says: {"semester", "kind", "session", "date"}, None where
+    it says nothing. 'M.tech_Sem1_ENDSEMQP_2k24-25.pdf' -> semester 1, end, session 2024-25;
+    'Sem 3 Int1 2k25.pdf' -> semester 3, mst1, date 2025; '1st sem ll-internal.pdf' -> semester 1, mst2."""
+    s = plain_name(source)
     session = parse_session(s)
     years = set(re.findall(r"(?<!\d)((?:19|20)\d{2})(?!\d)", re.sub(SESSION, " ", s)))
+    # Two years in a row in the file's own name, "Mid Term 2023 2024": most often the session. Not with a
+    # year from a folder (it may be the batch's), not next to "batch", not with a month (the date decides).
+    own = plain_name(re.split(r"[/\\]", source)[-1])
+    month = len(parse_date(own) or "") == 7 or re.search(r"(?<!\d)[0-3]?\d[\s-]+(?:0?[1-9]|1[0-2])[\s-]+(?:19|20)\d{2}(?!\d)", own)  # 15.09.2025
+    two_years = not session and len(years) == 2 and "batch" not in s and not month and session_from_years(own) is not None
+    if two_years:
+        session = session_from_years(own)
     date = parse_date(s) if not session and len(years) == 1 else None
     nth = r"(?:\d{1,2}(?:st|nd|rd|th)?|[ivx]+|" + "|".join(WORDS) + ")"
     exam = re.sub(rf"(?:\b{nth}[\s-]+)?\bsem(?:ester)?\b(?:[\s-]+{nth}\b)?", " ", s)  # "Second Sem", "sem 3rd": the semester, not a test number
     return {"semester": parse_semester(s), "kind": match_exam(exam), "session": session, "date": date,
-            "years": sorted(years)}  # every year it names (two that are not a session give no session or date)
+            "years": sorted(years),  # every year it names, apart from a session written as one
+            "two_years": two_years}  # the session is two years in a row written apart: most often, not always
 
 
 def course_words(name: str) -> set[str]:
@@ -208,10 +233,25 @@ def part_suggestion(reading: dict, ctx: dict, courses: list[dict], subjects_for:
 
     date = parse_date(paper.get("date"))
     session = parse_session(paper.get("year")) or parse_session(paper.get("date"))
+    # Two years in a row printed apart, "2023 2024": most often the session, so a note to check. Not when a
+    # month is printed ("Nov 2022 - Feb 2023"): the date gives the session.
+    if not session and not (date and len(date) == 7):
+        for f in ("year", "date"):
+            if two := session_from_years(paper.get(f)):
+                session = two
+                if f == "date" and date and len(date) == 4:  # "2023": only the first of the two years
+                    date = None
+                s["notes"].append(f'"{paper[f]}" is printed: taken as the session {two}')
+                doubts += 1
+                break
     where = "printed"
     if not date and not session and (named["session"] or named["date"]):
         date, session, where = named["date"], named["session"], "in the file name"
-        s["notes"].append("year from the file name")
+        if named["two_years"]:
+            s["notes"].append(f"the file name has {' and '.join(named['years'])}: taken as the session {session}")
+            doubts += 1
+        else:
+            s["notes"].append("year from the file name")
     if not session and date and len(date) == 7:
         session = session_of(date)
     elif session and date and len(date) == 7 and session_of(date) != session:
@@ -239,7 +279,7 @@ def part_suggestion(reading: dict, ctx: dict, courses: list[dict], subjects_for:
         unread = paper.get("date") or paper.get("year")  # printed, but no year could be read from it
         if unread:
             s["notes"].append(f'"{unread}" is printed, but no year could be read from it: set Session')
-        elif named["years"]:  # the file name has years, but not one year or one session
+        elif named["years"]:  # the file name has years, but not one year or one session (2022 and 2024)
             s["notes"].append(f"the file name has {' and '.join(named['years'])}: pick the session")
         if s["kind"] and name and not unread and not named["years"]:
             # No date or year on the paper or in its file name, the rest of its header read: it goes in as
