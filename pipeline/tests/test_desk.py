@@ -608,6 +608,64 @@ class Server(Write):
         rep = r.report()
         self.assertEqual((rep["unsure"], rep["questions"], rep["disagreements"]), (unsure, 7, 1))
 
+    def test_stop_ends_a_run_and_says_so(self):
+        import sys
+        import time
+
+        from pipeline.desk import server
+
+        # A stand-in for a long build_pack: prints a line, then would wait a minute.
+        r = server.Run("data/raw/x/manifest.yaml", cmd=[sys.executable, "-c", "import time; print('model: m', flush=True); time.sleep(60)"])
+        for _ in range(200):
+            if r.lines[1:]:
+                break
+            time.sleep(0.05)
+        self.assertEqual(r.lines[1:], ["model: m"])
+        status, body = self.request("POST", "/api/run/stop", {})
+        self.assertEqual((status, json.loads(body)), (200, {"stopping": False}))  # this desk has no run of its own
+        r.stop()
+        for _ in range(200):
+            if r.code is not None:
+                break
+            time.sleep(0.05)
+        self.assertNotEqual(r.code, None)  # ended long before its minute
+        self.assertNotEqual(r.code, 0)
+        self.assertTrue(r.stopped)
+        self.assertTrue(r.lines[-1].startswith("Stopped. The answers received so far are cached"))
+        r.stop()  # a second Stop, or closing the desk afterwards, does nothing
+        self.assertIsNone(r.report())
+
+    def test_the_page_can_stop_its_run(self):
+        import sys
+        import time
+
+        from pipeline.desk import server
+
+        manifest = self.root / "data" / "raw" / "x" / "manifest.yaml"
+        manifest.parent.mkdir(parents=True, exist_ok=True)
+        manifest.write_text("schema_version: '1.0'\n", encoding="utf-8")
+        slow = [sys.executable, "-c", "import time; print('model: m', flush=True); time.sleep(60)"]
+        real = server.Run
+        run = mock.patch.object(server, "Run", lambda rel: real(rel, cmd=slow))  # never the real build_pack
+        run.start()
+        self.addCleanup(run.stop)
+        self.addCleanup(lambda: self.app.run and self.app.run.stop())
+        status, body = self.request("POST", "/api/run", {"manifest": "data/raw/x/manifest.yaml"})
+        self.assertEqual(status, 200, body)
+        self.wait(lambda: self.app.run.lines[1:])
+        status, body = self.request("POST", "/api/run/stop", {})
+        self.assertEqual((status, json.loads(body)), (200, {"stopping": True}))
+        for _ in range(200):
+            r = json.loads(self.request("GET", "/api/run")[1])
+            if r["done"]:
+                break
+            time.sleep(0.05)
+        self.assertEqual((r["done"], r["stopped"], r["report"]), (True, True, None))
+        self.assertNotEqual(r["code"], 0)
+        self.assertTrue(r["lines"][-1].startswith("Stopped."))
+        status, body = self.request("POST", "/api/run", {"manifest": "data/raw/x/manifest.yaml"})  # free to run again
+        self.assertEqual(status, 200, body)
+
     def test_one_file_opens_on_its_own(self):
         status, body = self.request("POST", "/api/open", {"folder": f'"{self.src / "tests.pdf"}"'})  # quotes as Windows copies a path
         self.assertEqual(status, 200, body)

@@ -5,6 +5,7 @@ import re
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+from pipeline.atomic import move_into_place, temp_name
 from pipeline.corrections import Corrections, apply as apply_corrections, audit_summary, load as load_corrections, unknown_pages
 from pipeline.manifest import exam_kind, exam_order, is_undated, load_manifest, page_infos, sessions, work_dir
 from pipeline.match import group_subject
@@ -256,7 +257,9 @@ def build_pack(manifest_path: Path, workers: int = 4) -> Path:
         pack["unsure"] += [x for x in old.get("unsure", []) if x.get("step") == "quiz" and (x["subject"], x["raw"]) in no_quiz]
         if old.get("harness", {}).get("eval"):  # last eval result, until eval runs again
             pack["harness"]["eval"] = old["harness"]["eval"]
-    out.write_text(json.dumps(pack, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    part = temp_name(out)  # whole or not at all: the next run reads this pack back (quizzes, eval)
+    part.write_text(json.dumps(pack, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    move_into_place(part, out)
     export_pages(work_dir(m) / "oriented", out.parent / "pages", {p.stem for p in page_infos(m)})
     print(f"pack: {out}  | {pack['stats']} | calls {CALLS.summary()}", flush=True)
     return out
