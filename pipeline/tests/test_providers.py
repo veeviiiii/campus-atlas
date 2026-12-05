@@ -1,10 +1,15 @@
 import json
+import os
 import tempfile
+import time
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from unittest import mock
 
 from pipeline import providers
+
+REAL_SLEEP = time.sleep  # the tests below patch time.sleep (providers.time is the time module)
 
 
 class Flaky(providers.Provider):
@@ -45,6 +50,153 @@ class Retries(unittest.TestCase):
         again = Flaky(failures=0)
         self.assertEqual(again.generate("group these"), '{"ok": true}')
         self.assertEqual(again.temperatures, [])
+
+    def test_an_error_for_the_log_leaves_out_the_api_body(self):
+        err = "ServerError: 503 UNAVAILABLE. {'error': {'code': 503, 'message': 'This model is currently experiencing high demand.'}}"
+        self.assertEqual(providers.short(err), "ServerError: 503 UNAVAILABLE.")
+        self.assertEqual(providers.short("ReadTimeout: The read operation timed out"), "ReadTimeout: The read operation timed out")
+
+
+class Busy(providers.Provider):
+    """A main model and a fallback; `down` holds the models that answer 503. Remembers who was asked."""
+
+    name = "test"
+
+    def __init__(self, down: set[str], model: str = "main", fallback: str = "spare"):
+        self.model, self.fallback, self.down, self.asked = model, fallback, down, []
+
+    def _generate(self, prompt, images, model, temperature):
+        self.asked.append(model)
+        if model in self.down:
+            raise RuntimeError("ServerError: 503 UNAVAILABLE. {'error': {'code': 503}}")
+        return f'{{"from": "{model}"}}'
+
+
+class BusyModel(unittest.TestCase):
+    """A model that keeps answering 503 must not hold up every call (it made one semester take hours)."""
+
+    def setUp(self):
+        self.cache = tempfile.TemporaryDirectory()
+        self.addCleanup(self.cache.cleanup)
+        self.clock, self.slept = [1000.0], []
+        patches = [
+            mock.patch.object(providers, "CACHE_DIR", Path(self.cache.name)),
+            mock.patch.object(providers.time, "sleep", self.slept.append),
+            mock.patch.object(providers.time, "monotonic", lambda: self.clock[0]),
+            mock.patch.object(providers, "log"),
+        ]
+        for p in patches:
+            p.start()
+            self.addCleanup(p.stop)
+
+    def test_two_tries_then_the_fallback_with_no_wait_in_between(self):
+        p = Busy(down={"main"})
+        self.assertEqual(p.generate("q1"), '{"from": "spare"}')
+        self.assertEqual(p.asked, ["main", "main", "spare"])
+        self.assertEqual(self.slept, [5])  # before: 5 + 10 s, and 20 s more before asking the fallback
+
+    def test_a_main_model_that_keeps_failing_waits_while_the_fallback_answers(self):
+        p = Busy(down={"main"})
+        p.generate("q1")
+        p.generate("q2")  # its fourth failed try in a row: it rests
+        self.assertEqual(providers.REST_AFTER, 4)
+        p.asked.clear()
+        p.generate("q3")
+        self.assertEqual(p.asked, ["spare"])  # not asked at all while it rests
+        self.clock[0] += providers.REST_S + 1
+        p.asked.clear()
+        p.generate("q4")
+        p.generate("q5")
+        self.assertEqual(p.asked, ["main", "main", "spare"] * 2)  # rested: asked first again; still down, so it rests again
+        self.clock[0] += providers.REST_S + 1  # the second rest is twice as long
+        p.asked.clear()
+        p.generate("q6")
+        self.assertEqual(p.asked, ["spare"])
+        self.clock[0] += providers.REST_S
+        p.down.clear()  # it is back
+        p.asked.clear()
+        self.assertEqual(p.generate("q7"), '{"from": "main"}')
+        self.assertEqual(p.asked, ["main"])
+        self.assertEqual(p._rest_s, providers.REST_S)  # its answer resets the rest
+
+    def test_a_main_model_that_fails_now_and_then_is_not_rested(self):
+        class FirstTryBusy(Busy):  # every call: the first try is refused, the second answered
+            def _generate(self, prompt, images, model, temperature):
+                if temperature == 0.0:
+                    self.asked.append(model)
+                    raise RuntimeError("ServerError: 503 UNAVAILABLE.")
+                return super()._generate(prompt, images, model, temperature)
+
+        p = FirstTryBusy(down=set())
+        for k in range(6):
+            self.assertEqual(p.generate(f"q{k}"), '{"from": "main"}')
+        self.assertEqual(p.asked, ["main", "main"] * 6)
+        self.assertEqual(p._rest_until, 0.0)
+
+    def test_rests_grow_to_a_limit(self):
+        p = Busy(down={"main"})
+        for k in range(8):
+            p.generate(f"a{k}")
+            p.generate(f"b{k}")
+            self.clock[0] += providers.MAX_REST_S + 1
+        self.assertEqual(p._rest_s, providers.MAX_REST_S)
+
+    def test_a_resting_main_model_is_still_the_last_resort(self):
+        p = Busy(down={"main"})
+        p.generate("q1")
+        p.generate("q2")
+        p.down = {"spare"}
+        p.asked.clear()
+        self.slept.clear()
+        self.assertEqual(p.generate("q3"), '{"from": "main"}')
+        self.assertEqual(p.asked, ["spare"] * providers.MAX_ATTEMPTS + ["main"])
+        self.assertEqual(self.slept, [5, 10, 20, 30, 30])
+        p.asked.clear()
+        p.generate("q4")
+        self.assertEqual(p.asked, ["main"])  # its answer ended the rest
+
+    def test_with_no_fallback_six_tries_and_no_wait_after_the_last(self):
+        for fallback in ("", "main"):  # the same model twice is one model
+            p = Busy(down={"main"}, fallback=fallback)
+            self.slept.clear()
+            with self.assertRaises(RuntimeError):
+                p.generate(f"q-{fallback}")
+            self.assertEqual(p.asked, ["main"] * providers.MAX_ATTEMPTS)
+            self.assertEqual(self.slept, [5, 10, 20, 30, 30])
+            p.asked.clear()
+            with self.assertRaises(RuntimeError):
+                p.generate(f"q2-{fallback}")
+            self.assertEqual(p.asked, ["main"] * providers.MAX_ATTEMPTS)  # nothing to rest it for
+
+    def test_threads_that_ask_at_once_share_one_provider(self):
+        # The pack stage's first calls come from several threads; separate instances would each count
+        # only their own failed tries, and the busy model would never rest.
+        made = []
+
+        class Slow(Busy):
+            def __init__(self):
+                REAL_SLEEP(0.05)  # the real one imports google.genai first
+                super().__init__(down=set())
+                made.append(self)
+
+        with mock.patch.object(providers, "GeminiProvider", Slow), mock.patch.dict(providers._PROVIDERS, clear=True), \
+                mock.patch.dict(os.environ, {"MODEL_PROVIDER": "gemini"}):
+            with ThreadPoolExecutor(max_workers=4) as pool:
+                got = list(pool.map(lambda _: providers.get_provider(), range(4)))
+        self.assertEqual(len(made), 1)
+        self.assertTrue(all(p is made[0] for p in got))
+
+    def test_an_error_that_retrying_cannot_fix_is_raised_at_once(self):
+        class Refused(Busy):
+            def _generate(self, prompt, images, model, temperature):
+                self.asked.append(model)
+                raise ValueError("400 INVALID_ARGUMENT")
+
+        p = Refused(down=set())
+        with self.assertRaises(ValueError):
+            p.generate("q1")
+        self.assertEqual(p.asked, ["main"])
+        self.assertEqual(self.slept, [])
 
 
 if __name__ == "__main__":
