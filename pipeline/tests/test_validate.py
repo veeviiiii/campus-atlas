@@ -51,6 +51,30 @@ class ValidateItems(unittest.TestCase):
         self.assertIn("position_on_page", reasons[3])
 
 
+class TwoSlips(unittest.TestCase):
+    """The two slips behind almost every re-read of a page (2-4 minutes each) are read as meant."""
+
+    def test_marks_printed_per_part_are_added_up(self):
+        for marks, total in (("1+5", 6), ("2 + 2 + 2", 6), ("2.5+2.5", 5), (" 3+4 ", 7)):
+            good, bad = validate_items([item(marks=marks)], 20, 1)
+            self.assertEqual((bad, good[0].marks), ([], total), marks)
+        for marks in ("1+", "five", "1+five", "1 2"):  # anything else is still refused (and asked again)
+            good, bad = validate_items([item(marks=marks)], 20, 1)
+            self.assertEqual(len(bad), 1, marks)
+
+    def test_parts_given_as_objects_are_their_text(self):
+        good, bad = validate_items([item(sub_parts=[{"text": "Define entropy.", "marks": 2}, "State the second law."])], 20, 1)
+        self.assertEqual(bad, [])
+        self.assertEqual(good[0].sub_parts, ["Define entropy.", "State the second law."])
+        good, bad = validate_items([item(sub_parts=[{"marks": 2}])], 20, 1)  # no text: still refused
+        self.assertEqual(len(bad), 1)
+
+    def test_added_up_marks_are_still_checked_against_the_paper(self):
+        good, bad = validate_items([item(marks="10+15")], 20, 1)
+        self.assertEqual(good, [])
+        self.assertIn("marks 25.0 not plausible", bad[0][1])
+
+
 class Ask(unittest.TestCase):
     def test_valid_first_time(self):
         value, err, retried = ask(FakeProvider('{"rotation": 180}'), "p", [], Orientation, "orient")

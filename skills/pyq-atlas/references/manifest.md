@@ -52,7 +52,11 @@ Rules:
 - File names must be unique: page photos are named after them in `packs/<college>/pages/`, which all
   courses of the college share. Name new files after the course, year and exam, e.g. `btech-cse-sem3_2024-25_end.pdf`.
 - Every page of every PDF appears once. `page` starts at 1.
-- `rotation` (0/90/180/270, clockwise) is optional; the model detects rotation on its own.
+- `rotation` (0/90/180/270, clockwise) is optional; without it the model detects rotation on its own.
+  With it, the page is turned that way and the model is not asked (the intake desk writes `rotation: 0`:
+  its PDFs are already upright).
+- Two papers of one subject in one exam (two sections of one sitting) are refused by `intake check` and
+  the pipeline: skip one with its reason.
 - `notes` are for people and the eval; the pipeline never reads them.
 - Use real coordinates for the college (e.g. from OpenStreetMap).
 

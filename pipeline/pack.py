@@ -9,7 +9,7 @@ from pipeline.atomic import move_into_place, temp_name
 from pipeline.corrections import Corrections, apply as apply_corrections, audit_summary, load as load_corrections, unknown_pages
 from pipeline.manifest import exam_kind, exam_order, is_undated, load_manifest, page_infos, sessions, work_dir
 from pipeline.match import group_subject
-from pipeline.providers import CALLS, ROOT, get_provider
+from pipeline.providers import CALLS, ROOT, get_provider, light_provider
 from pipeline.repeats import find_repeats
 
 MIDS = {"mst1", "mst2", "mst3"}
@@ -232,6 +232,8 @@ def build_pack(manifest_path: Path, workers: int = 4) -> Path:
         "harness": {
             "model": p.model,
             "fallback_model": p.fallback or None,
+            # the quick checks (page orientation, header, bleed-through) ask this model first, MODEL_ID behind it
+            "light_model": None if light_provider() is p else light_provider().model,
             "embedding_model": "all-MiniLM-L6-v2",
             "dropped_bleed_through": dropped,
             "manifest_disagreements": disagreements,

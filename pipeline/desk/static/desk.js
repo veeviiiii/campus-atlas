@@ -1461,7 +1461,6 @@ async function attachRun() {
   }
   if (!r.manifest || r.done || S.run) return;
   S.run = { next: 0, text: "", last: null };
-  for (const b of document.querySelectorAll("[data-run]")) b.disabled = true;
   updateSteps();
   pollRun();
 }
@@ -1549,18 +1548,23 @@ function showResults(r) {
       <pre class="log">${esc(x.check)}</pre></div>`).join("")}
     ${r.plan.warnings.length ? `<h3 class="warn">Notes</h3>${problemsHTML(r.plan.warnings, "warn")}` : ""}
     <div id="run"></div>
-    <p class="muted small">"Run the pipeline" calls the model with the key in <code>.env</code> (about 8 calls per page; answers already received are cached in <code>data/work/cache</code>, so running again is cheap).</p>`;
+    <p class="muted small">"Run the pipeline" calls the model with the key in <code>.env</code> (about 4 calls per page; answers already received are cached in <code>data/work/cache</code>, so running again is cheap).</p>`;
 }
 
 async function startRun(manifest) {
-  if (!(await ask("Run the pipeline?", `On ${manifest}. It calls the model with the API key in .env: about 8 calls per page. Answers already received are cached, so only new pages cost calls.`, "Run it"))) return;
+  const busy = S.run && !(S.run.last && S.run.last.done);
+  if (!(await ask(busy ? "Run it after the current run?" : "Run the pipeline?", `On ${manifest}. It calls the model with the API key in .env: about 4 calls per page. Answers already received are cached, so only new pages cost calls.${busy ? " It waits until the runs before it have ended; Stop drops it." : ""}`, busy ? "Add to the queue" : "Run it"))) return;
+  let r;
   try {
-    await api("POST", "/api/run", { manifest });
+    r = await api("POST", "/api/run", { manifest });
   } catch (e) {
     return toast(e.message, true);
   }
+  if (r.queued && S.run) {
+    toast(`Waiting to run: ${manifest}`);
+    return renderRun();
+  }
   S.run = { next: 0, text: "", last: null };
-  for (const b of document.querySelectorAll("[data-run]")) b.disabled = true;
   updateSteps();
   pollRun();
 }
@@ -1568,12 +1572,14 @@ async function startRun(manifest) {
 async function pollRun() {
   let r;
   try {
-    r = await api("GET", `/api/run?from=${S.run.next}`);
+    r = await api("GET", `/api/run?${S.run.id ? `id=${S.run.id}&` : ""}from=${S.run.next}`);
   } catch (e) {
     const box = $("#run");
     if (box) box.insertAdjacentHTML("beforeend", `<p class="error">${esc(e.message)}</p>`);
     return;
   }
+  if (S.run.id && r.id && r.id !== S.run.id) S.run.text += `\n── next in the queue: ${r.manifest} ──\n`; // its lines come from its start
+  S.run.id = r.id;
   S.run.next = r.next;
   S.run.text += r.lines.map((l) => l + "\n").join("");
   S.run.last = r;
@@ -1586,19 +1592,21 @@ async function pollRun() {
 function renderRun() {
   const box = $("#run"), r = S.run && S.run.last;
   if (!box || !r) return;
-  const state = !r.done ? `running… <button type="button" class="small" data-stop-run ${S.run.stopping ? "disabled" : ""}>${S.run.stopping ? "Stopping…" : "Stop"}</button>`
-    : r.code === 0 ? `<span class="ok">finished</span>`
-    : r.stopped ? `<span class="warn">stopped</span>`
-    : `<span class="error">stopped with an error (exit ${r.code})</span>`;
-  const key = JSON.stringify([r.manifest, r.done, r.code, r.stopped, !!S.run.stopping]);
+  const ended = r.ended ?? r.done, queue = r.queue || [], ran = r.ran || [];
+  const stop = queue.length ? `Stop (and drop the ${queue.length} waiting)` : "Stop";
+  const outcome = (x) => (x.code === 0 ? `<span class="ok">finished</span>` : x.stopped ? `<span class="warn">stopped</span>` : `<span class="error">stopped with an error (exit ${x.code})</span>`);
+  const state = !ended ? `running… <button type="button" class="small" data-stop-run ${S.run.stopping ? "disabled" : ""}>${S.run.stopping ? "Stopping…" : stop}</button>` : outcome(r);
+  const key = JSON.stringify([r.id, r.manifest, ended, r.code, r.stopped, !!S.run.stopping, queue, ran.length]);
   if (box.dataset.key !== key) { // drawn again only when this changes: a Stop button replaced every poll can lose a click
     box.dataset.key = key;
-    box.innerHTML = `<h3>Pipeline: <code>${esc(r.manifest)}</code> ${state}</h3><pre class="log" id="run-log"></pre>${r.done && !(r.stopped && !r.report) ? reportHTML(r.report) : ""}`;
+    const before = ran.map((x) => `<li><code>${esc(x.manifest)}</code> ${outcome(x)}${x.report ? ` · ${x.report.questions} questions kept · ${x.report.unsure.length} unsure · <code>${esc(x.report.path)}</code>` : ""}</li>`).join("");
+    const after = queue.map((m) => `<li><code>${esc(m)}</code></li>`).join("");
+    box.innerHTML = `${before ? `<h3>Ran before</h3><ul>${before}</ul>` : ""}
+      <h3>Pipeline: <code>${esc(r.manifest)}</code> ${state}</h3>${after ? `<p class="muted small">Waiting to run next:</p><ul>${after}</ul>` : ""}<pre class="log" id="run-log"></pre>${ended && !(r.stopped && !r.report) ? reportHTML(r.report) : ""}`;
   }
   const log = $("#run-log");
   log.textContent = S.run.text;
   log.scrollTop = log.scrollHeight;
-  if (r.done) for (const b of document.querySelectorAll("[data-run]")) b.disabled = false;
 }
 
 /** Stop: the pipeline ends; every answer it received is cached, so running again picks up there. */
@@ -1617,10 +1625,9 @@ async function stopRun() {
 function showRunSheet() {
   if (!$("#sheet").open) $("#sheet").showModal();
   $("#sheet-title").textContent = "Run the pipeline";
-  const running = S.run && !(S.run.last && S.run.last.done);
   sheetBody().innerHTML = S.written.length
-    ? `<p class="muted">The pipeline reads the PDFs of a manifest and builds the pack the site shows. It calls the model with the API key in <code>.env</code>: about 8 calls per page; answers already received are cached in <code>data/work/cache</code>, so running again is cheap.</p>
-      ${S.written.map((m) => `<div class="target row"><code>${esc(m)}</code><span class="grow"></span><button type="button" class="primary small" data-run="${esc(m)}" ${running ? "disabled" : ""}>Run the pipeline</button></div>`).join("")}<div id="run"></div>`
+    ? `<p class="muted">The pipeline reads the PDFs of a manifest and builds the pack the site shows. It calls the model with the API key in <code>.env</code>: about 4 calls per page; answers already received are cached in <code>data/work/cache</code>, so running again is cheap. Runs go one at a time: Run pressed during a run waits its turn, so several semesters can be left to run one after another.</p>
+      ${S.written.map((m) => `<div class="target row"><code>${esc(m)}</code><span class="grow"></span><button type="button" class="primary small" data-run="${esc(m)}">Run the pipeline</button></div>`).join("")}<div id="run"></div>`
     : `<p class="muted">Nothing is written yet: write the PDFs and manifests first (step 4).</p>${S.run ? `<div id="run"></div>` : ""}`;
   renderRun();
 }

@@ -5,7 +5,7 @@ from pathlib import Path
 from PIL import Image
 
 from pipeline.manifest import PageInfo, Paper, exam_kind, exam_name, match_exam, match_subject, subject_name
-from pipeline.providers import get_provider
+from pipeline.providers import get_provider, light_provider
 from pipeline.report import RunReport
 from pipeline.validate import Extraction, Header, Orientation, Question, ask, validate_items
 
@@ -50,18 +50,22 @@ Reply with JSON only, no commentary:
 
 
 def orient_page(page: PageInfo, report: RunReport, work: Path) -> Path:
-    """Step 2: ask which way the page faces; rotate with Pillow. Manifest wins if it disagrees."""
+    """Step 2: ask which way the page faces; rotate with Pillow. A rotation in the manifest is used as it
+    is, with no model call: it wins anyway, and the intake desk writes rotation: 0 on every page of the
+    PDFs it makes, because it has already turned each page the way the maintainer set (the desk's own
+    page reading suggests the turn). Of 120 orient answers, 118 said 0; the one time a manifest and the
+    model disagreed, the model was wrong."""
     src = work / "pages" / f"{page.stem}.png"
-    res, err, retried = ask(get_provider(), ORIENT_PROMPT, [src], Orientation, "orient")
-    if retried:
-        report.add("retries", page_ref=page.ref, step="orient", error=err or "invalid JSON", fixed=res is not None and err is None)
-    ai_rot = res.rotation if res and err is None else None
-    if ai_rot is None:
-        report.add("unsure", page_ref=page.ref, step="orient", error=err or "no answer", raw="")
-    rot = ai_rot or 0
-    if page.rotation is not None and page.rotation != ai_rot:
-        report.add("disagreements", page_ref=page.ref, field="rotation", ai=ai_rot, manifest=page.rotation)
+    if page.rotation is not None:
         rot = page.rotation
+    else:
+        res, err, retried = ask(light_provider(), ORIENT_PROMPT, [src], Orientation, "orient")
+        if retried:
+            report.add("retries", page_ref=page.ref, step="orient", error=err or "invalid JSON", fixed=res is not None and err is None)
+        ai_rot = res.rotation if res and err is None else None
+        if ai_rot is None:
+            report.add("unsure", page_ref=page.ref, step="orient", error=err or "no answer", raw="")
+        rot = ai_rot or 0
 
     (work / "oriented").mkdir(parents=True, exist_ok=True)
     out = work / "oriented" / f"{page.stem}.png"
@@ -72,7 +76,7 @@ def orient_page(page: PageInfo, report: RunReport, work: Path) -> Path:
 
 def read_header(page: PageInfo, image: Path, m: dict, report: RunReport) -> Header | None:
     """Step 3: read exam type, subject, code, date. The manifest overrides; disagreements are logged."""
-    res, err, retried = ask(get_provider(), HEADER_PROMPT, [image], Header, "header")
+    res, err, retried = ask(light_provider(), HEADER_PROMPT, [image], Header, "header")
     if retried:
         report.add("retries", page_ref=page.ref, step="header", error=err or "invalid JSON", fixed=err is None)
     if res is None or err:

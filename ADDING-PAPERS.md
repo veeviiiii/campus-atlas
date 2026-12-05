@@ -214,6 +214,12 @@ the desk's own lines in the manifest (the next write would put them back).
 shows its log as it goes and, at the end, the run report's **Unsure** list. Carry on from step 8.
 **Stop** (beside "running") ends a run; every model answer is cached as it arrives, so running again
 picks up where it stopped.
+Runs go one at a time. **Run the pipeline** pressed during a run puts that manifest in a queue: it
+starts when the runs before it have ended (finished or failed), so several semesters can be left to
+run one after another, overnight say. Stop also drops the ones waiting.
+A manifest with two papers of one subject in one exam (Section A and Section B of the same sitting)
+is not run: their questions would get the same ids and none could be grouped. `intake check` and the
+run both say which; skip one with its reason, or mark a page that continues a paper `continues_previous`.
 
 ## 1. Download the uploads
 
@@ -322,8 +328,10 @@ prints the next command.
   - the pack: `packs/<school>/<course>-sem<N>.json`
   - the page photos: `packs/<school>/pages/*.jpg`
   - the run report: `runs/<date-time>/report.md`
-- **API use:** about 8 model calls per page (the M.Tech AI&DS semester: 184 calls for 22 pages), on the
-  Gemini API key in `.env`. A big batch can hit its rate or daily limits. Just run the same command
+- **API use:** about 4 model answers per page (the quick checks of a page's header and of bleed-through
+  go to the lighter `LIGHT_MODEL_ID`, `FALLBACK_MODEL_ID` unless set; the questions are read and grouped
+  by `MODEL_ID`; pages the intake desk made are already upright, so nobody asks which way they face),
+  plus the tries that fail when the API is busy, on the Gemini API key in `.env`. A big batch can hit its rate or daily limits. Just run the same command
   again later: every answer already received is saved in `data/work/cache`, so only the missing ones
   are asked again.
 - Re-running after fixing the manifest is cheap for the same reason.

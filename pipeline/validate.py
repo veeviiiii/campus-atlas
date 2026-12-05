@@ -13,6 +13,7 @@ from pydantic import BaseModel, Field, ValidationError, field_validator
 from pipeline.providers import Provider
 
 MIN_TEXT_LEN = 8
+MARKS_SUM = re.compile(r"\s*\d+(\.\d+)?(\s*\+\s*\d+(\.\d+)?)+\s*")  # "1+5", "2 + 2 + 2", "2.5+2.5"
 
 RETRY_SUFFIX = (
     "\n\nYour previous reply was not valid: {error}\n"
@@ -55,6 +56,24 @@ class Question(BaseModel):
             raise ValueError(f"text too short ({len(v)} chars)")
         return v
 
+    # The two slips behind almost every re-read of a page (each re-read costs 2-4 minutes); the re-read
+    # answers were the same items with the marks added up or the parts flattened, which is what these do.
+    @field_validator("marks", mode="before")
+    @classmethod
+    def marks_added_up(cls, v: Any) -> Any:
+        """Marks printed per part, "1+5" or "2 + 2 + 2", are the item's marks added up."""
+        if isinstance(v, str) and MARKS_SUM.fullmatch(v):
+            return sum(float(x) for x in v.split("+"))
+        return v
+
+    @field_validator("sub_parts", mode="before")
+    @classmethod
+    def parts_as_text(cls, v: Any) -> Any:
+        """Parts given as {"text": ..., "marks": ...} objects are their text."""
+        if isinstance(v, list):
+            return [x["text"] if isinstance(x, dict) and isinstance(x.get("text"), str) else x for x in v]
+        return v
+
 
 class Extraction(BaseModel):
     questions: list[dict[str, Any]]  # each item is checked separately with Question
@@ -64,6 +83,14 @@ class Belongs(BaseModel):
     on_main_paper: bool
     likely_subject: str | None = None
     reason: str = ""
+
+
+class ItemBelongs(Belongs):
+    n: int  # which of the page's numbered questions
+
+
+class PageBelongs(BaseModel):
+    items: list[ItemBelongs]
 
 
 M = TypeVar("M", bound=BaseModel)

@@ -18,7 +18,7 @@ import yaml
 from PIL import Image, ImageOps
 
 from pipeline import corrections
-from pipeline.manifest import check_exams
+from pipeline.manifest import check_exams, same_sitting_twice
 
 ROOT = Path(__file__).resolve().parent.parent
 CATALOG = ROOT / "catalog" / "davv.json"
@@ -219,6 +219,10 @@ def check(path: Path) -> bool:
             used_subjects.add(p.get("subject"))
             prev = p
 
+    try:
+        problems += same_sitting_twice(m)
+    except (KeyError, TypeError):  # a page without its fields: reported above
+        pass
     for e in sorted(exam_ids - used_exams - {None}):
         problems.append(f"exam {e!r} has no file; delete it if you have no such paper")
     for s in sorted(subject_ids - used_subjects - {None}):

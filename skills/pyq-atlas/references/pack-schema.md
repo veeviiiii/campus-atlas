@@ -45,7 +45,7 @@ One pack holds every year of one course-semester.
   }],
   "unsure": [{"subject": "...", "page_ref": "...", "step": "...", "error": "...", "raw": "..."}],
   "stats": {"papers": 21, "questions": 0, "repeats": 0, "dropped_bleed_through": 0},
-  "harness": {"model": "...", "fallback_model": "...", "embedding_model": "...",
+  "harness": {"model": "...", "fallback_model": "...", "light_model": "...", "embedding_model": "...",
               "dropped_bleed_through": [...], "manifest_disagreements": [...], "repeat_judgements": [...],
               // only with a corrections.yaml next to the manifest (see manifest.md):
               "corrections": [{"id": "...", "subject": "...", "page_ref": "...", "fields": ["marks"], "drop": false, "why": "..."}],

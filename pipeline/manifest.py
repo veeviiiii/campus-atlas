@@ -230,6 +230,24 @@ def papers(m: dict) -> list[Paper]:
     return out
 
 
+def same_sitting_twice(m: dict) -> list[str]:
+    """Two papers of one subject in one exam (Section A and Section B, say): their questions would get
+    the same ids, so grouping them into topics cannot work and every question would end up unsure. Found
+    here, before any model call, instead of after a run's worth of them."""
+    first: dict[tuple[str, str], str] = {}
+    out = []
+    for paper in papers(m):
+        key = (paper.subject, paper.exam)
+        if key in first:
+            out.append(f"{paper.subject} has two papers in exam {paper.exam} ({first[key]}, and {paper.ref}): the pipeline "
+                       "can keep only one paper of a subject per exam. If the second page continues the first paper, mark it "
+                       "continues_previous: true; if it is another paper of the same sitting (another section or set), skip one "
+                       "with its reason")
+        else:
+            first[key] = paper.ref
+    return out
+
+
 def normalize(name: str) -> str:
     """'PHYSICS-I' -> 'physics 1', 'Fundamentals & X' -> 'fundamentals and x'."""
     s = re.sub(r"[^a-z0-9]+", " ", name.lower().replace("&", " and "))
