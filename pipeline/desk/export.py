@@ -31,10 +31,10 @@ from typing import Callable
 import yaml
 
 from pipeline import intake
-from pipeline.desk.decisions import DATE, SESSION, UNDATED, Desk, Piece, exam_key, pieces, save
+from pipeline.desk.decisions import SESSION, UNDATED, Desk, Piece, exam_key, pieces, save
 from pipeline.desk.geometry import render_part
 from pipeline.desk.sources import Source, load_page, page_key
-from pipeline.manifest import EXAM_KINDS, exam_kind, is_undated, session_of, undated_id, undated_number
+from pipeline.manifest import EXAM_KINDS, date_problem, exam_kind, is_undated, session_of, undated_id, undated_number
 
 KIND_NAMES = {"mst1": "MST-1", "mst2": "MST-2", "mst3": "MST-3", "end": "End Sem"}
 SUBJECT_ID = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
@@ -396,10 +396,8 @@ def _fill(t: Target, desk: Desk, plan: Plan, desk_name: str) -> None:
                              + (f"date {kept}" if kept else "no date") + f"; kept it (the desk says {date})", first)
         elif not date:  # no paper of it prints a date: it goes in by its exam and session
             t.exams.append({"id": eid, "name": KIND_NAMES[k], "date": None, "session": s})
-        elif not DATE.fullmatch(date):
-            plan.problem("errors", f"{KIND_NAMES[k]} {s}: date {date!r} should look like \"2024-12\" or \"2024\"", first)
-        elif len(date) == 7 and session_of(date) != s:
-            plan.problem("errors", f"{KIND_NAMES[k]} {s}: {date} falls in session {session_of(date)}, not {s}", first)
+        elif why := date_problem(date, s):  # the manifest check's own rule: a date that is given falls in its session
+            plan.problem("errors", f"{KIND_NAMES[k]} {s}: {why}", first)
         else:
             t.exams.append({"id": eid, "name": KIND_NAMES[k], "date": date, "session": s})
 

@@ -3,6 +3,7 @@ import unittest
 from pathlib import Path
 
 from pipeline.build_pack import about
+from pipeline.manifest import check_exams, exam_order
 from pipeline.pack import blind_spot, came_back, confidence, export_pages, topic_marks
 
 ORDER = {"mst1-2024-25": 0, "end-2024-25": 1, "mst1": 2, "mst2": 3, "end": 4}
@@ -22,6 +23,18 @@ class Scoring(unittest.TestCase):
         self.assertFalse(came_back({"end-undated", "mst1"}, order))
         self.assertTrue(came_back({"mst1-undated", "mst1", "end"}, order))  # the dated papers say it
         self.assertFalse(came_back({"end-undated"}, order))
+
+    def test_a_paper_with_no_date_printed_is_placed_by_its_session(self):
+        m = {"exams": [
+            {"id": "mst2-2023-24", "name": "MST-2", "date": None, "session": "2023-24"},  # no date printed
+            {"id": "end-2023-24", "name": "End Sem", "date": "2024-04"},
+            {"id": "end", "name": "End Sem", "date": "2025-04"},
+        ], "files": []}
+        check_exams(m)
+        order = exam_order(m)
+        self.assertTrue(came_back({"mst2-2023-24", "end-2023-24"}, order))  # its year is known: an earlier paper
+        self.assertTrue(came_back({"mst2-2023-24", "end"}, order))
+        self.assertFalse(came_back({"mst2-2023-24"}, order))
 
     def test_blind_spot_is_end_sem_only_in_every_year(self):
         self.assertTrue(blind_spot({"end", "end-2024-25"}))

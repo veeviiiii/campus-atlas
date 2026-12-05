@@ -288,7 +288,8 @@ Then open `manifest.yaml` and replace every `TODO`:
 - **exams:** keep one line per exam you have papers for and delete the rest. `date` is the year and
   month it was held (`"2025-10"`), or just the year (`"2025"`) when no paper prints the month, or
   `null` when no paper prints a date; `session` the academic year (`"2025-26"`), needed when the
-  date is null or only a year. A third mid-sem is `mst3` (name `MST-3`).
+  date is null or only a year. A date must fall in its session, and each test of a year has one
+  line: all its papers go in that exam. A third mid-sem is `mst3` (name `MST-3`).
 - **subjects:** one entry per subject. `id` is short and lowercase with hyphens (`data-structures`).
   `aliases` are other names printed on the papers for the same subject (`[DS, Data Structure]`).
   Use the subject names from the responses sheet and the paper headers.

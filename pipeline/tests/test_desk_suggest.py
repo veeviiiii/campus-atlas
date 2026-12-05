@@ -180,6 +180,19 @@ class Suggestions(unittest.TestCase):
         self.assertEqual(sure, {"a.pdf#1": [True], "a.pdf#2": [True], "a.pdf#3": [False], "a.pdf#4": [False],
                                 "a.pdf#5": [False], "a.pdf#6": [False], "a.pdf#7": [False]})
 
+    def test_a_date_outside_the_printed_session_is_never_sure(self):
+        """Write refuses it (manifest.date_problem), so "Accept all sure pages" must not take it."""
+        full = dict(exam_title="TEST-II", subject_name="DE", course_name="M.Tech (AIDS)", semester="Semester-V", year="Session 2024-25")
+        desk = decisions.Desk(reads={
+            "a.pdf#1": reading(("question paper", paper(**full, date="2025"))),  # one of the session's two years
+            "a.pdf#2": reading(("question paper", paper(**full, date="2023"))),
+            "a.pdf#3": reading(("question paper", paper(**full, date="Dec 2023"))),
+        })
+        out = self.suggestions(desk, ["a.pdf#1", "a.pdf#2", "a.pdf#3"])
+        got = {k: tuple(v["parts"][0][f] for f in ("session", "date", "sure")) for k, v in out.items()}
+        self.assertEqual(got, {"a.pdf#1": ("2024-25", "2025", True), "a.pdf#2": ("2024-25", "2023", False), "a.pdf#3": ("2024-25", "2023-12", False)})
+        self.assertIn("the date 2023 is not in the printed session 2024-25", out["a.pdf#2"]["parts"][0]["notes"])
+
     def test_a_paper_that_prints_no_year_is_suggested_as_no_year_printed(self):
         full = dict(exam_title="Internal Test II", subject_name="DE", course_name="M.Tech (AIDS)", semester="Semester-V")
         desk = decisions.Desk(reads={

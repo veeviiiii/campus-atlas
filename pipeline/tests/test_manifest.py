@@ -131,9 +131,68 @@ class CheckExams(unittest.TestCase):
         check_exams(m)
         self.assertEqual([(e["date"], e["session"]) for e in m["exams"][1:3]], [(None, "2025-26"), (None, "2024-25")])
         self.assertEqual(sessions(m), ["2024-25", "2025-26"])
-        # Placed by its session and its kind, like a paper that prints only the year.
+        # Placed by its session and its kind, like a paper that prints only the year...
         self.assertEqual(exam_order(m), {"end-undated": 0, "mst1-2024-25": 1, "mst1-2024-25-sem2": 2, "mst2": 3, "end": 4})
+        # ...so a year-only date that turns out not to be printed moves nothing (question ids, repeat links).
+        dated = manifest(exams=[{**e, "date": "2025"} if e["id"] == "mst2" else dict(e) for e in m["exams"]], files=[])
+        check_exams(dated)
+        self.assertEqual(exam_order(dated), exam_order(m))
+        for bad in (
+            {"id": "mst2-2025-26-sem5", "name": "MST-2", "date": None, "set_in_semester": 5},  # set elsewhere: still needs its session
+            {"id": "end", "name": "End Sem", "date": ""},  # null, not empty
+        ):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                check_exams(manifest(exams=[bad], files=[]))
+        # With no date and no session, the hint gives the session the id already says.
+        with self.assertRaisesRegex(ValueError, 'give it session: "2023-24"'):
+            check_exams(manifest(exams=[{"id": "end-2023-24", "name": "End Sem", "date": None}], files=[]))
 
+    def test_a_date_that_is_given_falls_in_its_session(self):
+        m = manifest(
+            exams=[
+                {"id": "mst1", "name": "MST-1", "date": 2025, "session": "2024-25"},  # unquoted in the YAML: a number
+                {"id": "end", "name": "End Sem", "date": "2025-06", "session": "2024-25"},
+                {"id": "mst1-2023-24", "name": "MST-1", "date": "2023", "session": "2023-24"},
+            ],
+            files=[],
+        )
+        check_exams(m)
+        self.assertEqual([e["date"] for e in m["exams"]], ["2025", "2025-06", "2023"])  # text, as the pack wants
+        for date, session, why in (
+            ("2025-10", "2023-24", "2025-10 falls in session 2025-26, not 2023-24"),
+            ("2025-07", "2024-25", "falls in session 2025-26"),  # sessions start in July
+            ("2029", "2023-24", "2029 is not a year of session 2023-24"),
+            ("2023", "2024-25", "not a year of session"),
+            ("2025-13", "2025-26", "should look like"),
+            ("2025-00", "2025-26", "should look like"),
+        ):
+            with self.subTest(date=date), self.assertRaisesRegex(ValueError, why):
+                check_exams(manifest(exams=[{"id": "mst1", "name": "MST-1", "date": date, "session": session}], files=[]))
+
+    def test_one_test_and_year_is_one_exam(self):
+        # mst1 (2024-25, no date) and mst1-2024-25 would show as two MST-1 2024-25 papers on the site.
+        for second in (
+            {"id": "mst1-2024-25", "name": "MST-1", "date": "2025-03", "session": "2024-25"},
+            {"id": "mst1-2024-25", "name": "MST-1", "date": 2025, "session": "2024-25"},  # never a crash on the sort
+            {"id": "mst1-2024-25", "name": "MST-1", "date": None, "session": "2024-25"},
+        ):
+            with self.subTest(second=second), self.assertRaisesRegex(ValueError, "one test and year is one exam"):
+                check_exams(manifest(exams=[{"id": "mst1", "name": "MST-1", "date": None, "session": "2024-25"}, second], files=[]))
+        # Another year, another test, a paper set in another semester, or no year printed: all their own exams.
+        m = manifest(
+            exams=[
+                {"id": "mst1", "name": "MST-1", "date": None, "session": "2024-25"},
+                {"id": "mst1-2023-24", "name": "MST-1", "date": None, "session": "2023-24"},
+                {"id": "mst2", "name": "MST-2", "date": None, "session": "2024-25"},
+                {"id": "mst1-2024-25-sem5", "name": "MST-1", "date": None, "session": "2024-25", "set_in_semester": 5},
+                {"id": "mst1-undated", "name": "MST-1", "date": None, "session": None},
+                {"id": "mst1-undated-2", "name": "MST-1", "date": None, "session": None},
+            ],
+            files=[],
+        )
+        m["course"] = {"semester": 4}
+        check_exams(m)
+        self.assertEqual(len(exam_order(m)), 6)
 
     def test_a_paper_set_in_another_semester_keeps_its_own_sitting(self):
         # Semester 4 holds Python papers set in Semester 5 in 2025-26 (the syllabus moved the subject),

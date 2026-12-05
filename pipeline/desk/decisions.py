@@ -25,7 +25,6 @@ SKIP_REASONS = ("duplicate", "answer sheet", "not a question paper")
 HELD_REASONS = ("no year", "no test number", "no subject")
 SESSION = re.compile(r"\d{4}-\d{2}")
 UNDATED = "undated"  # the session of a paper that prints no year anywhere
-DATE = re.compile(r"\d{4}(-\d{2})?")
 
 
 @dataclass
