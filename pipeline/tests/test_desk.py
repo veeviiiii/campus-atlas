@@ -444,6 +444,37 @@ class Write(unittest.TestCase):
         self.assertTrue(results[0]["ok"], results[0]["check"])
         plan, results = self.write(desk)  # written again: the exam is kept as it is
         self.assertEqual(plan.errors, [])
+        m = yaml.safe_load((self.sem1 / "manifest.yaml").read_text(encoding="utf-8"))
+        self.assertEqual({e["id"]: (e["date"], e["session"]) for e in m["exams"]}["end"], (None, "2024-25"))
+
+    def test_an_exam_the_manifest_has_with_no_date_keeps_it(self):
+        """A hand-written exam with no date: the desk's papers of that test and year join it, and the desk never dates it."""
+        self.sem1.mkdir(parents=True)
+        make_pdf(self.sem1 / "bca-sem1_2025-26_mst1.pdf", 1)
+        make_pdf(self.sem1 / "bca-sem1_2024-25_end.pdf", 1)
+        no_date = '{id: end-2024-25, name: End Sem, date: null, session: "2024-25"}'
+        (self.sem1 / "manifest.yaml").write_text(SEM5.replace('{id: end-2024-25, name: End Sem, date: "2024-12", session: "2024-25"}', no_date), encoding="utf-8")
+        plan, results = self.write(self.desk())  # the desk says 2024-12 for that End Sem
+        self.assertEqual(plan.errors, [])
+        warnings = [w["message"] for w in plan.warnings]
+        self.assertTrue(any("exam end-2024-25 is already in the manifest with no date; kept it (the desk says 2024-12)" in w for w in warnings), warnings)
+        self.assertIn({"id": "end-2024-25", "name": "End Sem", "date": None, "session": "2024-25"}, [e for t in plan.targets for e in t.kept_exams])
+        text = (self.sem1 / "manifest.yaml").read_text(encoding="utf-8")
+        self.assertIn(no_date, text)
+        m = yaml.safe_load(text)
+        self.assertEqual([e["id"] for e in m["exams"]].count("end-2024-25"), 1)  # not a second End Sem 2024-25
+        self.assertIn("end-2024-25", [f["exam"] for f in m["files"] if f["file"] != "bca-sem1_2024-25_end.pdf"])
+        self.assertTrue(results[0]["ok"], results[0]["check"])
+
+    def test_a_date_outside_its_session_is_refused(self):
+        desk = self.desk()
+        for date, why in (("2026", "2026 is not a year of session 2024-25"), ("2024-13", "should look like"), ("2024-06", "falls in session 2023-24")):
+            desk.exam_dates["bca/1/2024-25/end"] = date
+            with self.subTest(date=date):
+                plan, results = self.write(desk)
+                self.assertEqual(results, [])
+                self.assertTrue(any(why in e["message"] for e in plan.errors), plan.errors)
+        self.assertFalse(self.sem1.exists())
 
     def test_nothing_is_written_while_a_page_is_unfinished(self):
         desk = self.desk()

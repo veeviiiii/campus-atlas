@@ -37,7 +37,9 @@ Rules:
   `{id: end-undated, name: End Sem, date: null, session: null}` (a second one: `end-undated-2`).
   Exams are ordered by session, then MST-1, MST-2, MST-3, End Sem.
 - `session` is the academic session (July to June), e.g. `"2024-25"`. If left out it is worked out from
-  `date`, so a year-only or null date needs it.
+  `date`, so a year-only or null date needs it. A date that is given must fall in its session (a month
+  from July to June; a year alone, one of its two years), and one test and year is one exam: never both
+  `mst1` and `mst1-2024-25` for 2024-25.
 - A subject the syllabus moved to another semester keeps its older papers with the semester it is in
   now. Such a paper's exam says where it was set: `set_in_semester: 5` in the Semester 4 manifest, with
   the semester in the id (`{id: mst2-2025-26-sem5, name: MST-2, date: "2025-10", session: "2025-26",

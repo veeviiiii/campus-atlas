@@ -478,9 +478,18 @@ function dateHint(ps) {
   if (!x || x.several) return "";
   if (x.undated) return "The site lists it under Year not printed.";
   if (x.inManifest) return `Already in the manifest as <code>${esc(x.inManifest.id)}</code>; the desk keeps ${x.inManifest.date ? "its date" : "it with no date"}.`;
-  const d = S.state.exam_dates[x.key] || "";
-  if (d && !/^\d{4}(-\d{2})?$/.test(d)) return `<span class="error">Looks like "2024-12" or "2024".</span>`;
+  const d = S.state.exam_dates[x.key] || "", why = d && dateProblem(d, x.d.session);
+  if (why) return `<span class="error">${esc(why)}</span>`;
   return d ? "Shared by every page of this exam." : `Shared by every page of this exam. Empty: no paper prints a date, and it goes in as ${esc(kindName(x.d.kind))} ${esc(x.d.session)}.`;
+}
+// What Write would say about this date in this session (pipeline/manifest.py date_problem): a month falls
+// in its session (July to June), a year alone is one of its two years.
+function dateProblem(d, session) {
+  if (!/^\d{4}(-(0[1-9]|1[0-2]))?$/.test(d)) return `Looks like "2024-12" or "2024".`;
+  const start = Number(session.slice(0, 4)), y = Number(d.slice(0, 4));
+  if (d.length === 4) return y === start || y === start + 1 ? "" : `${d} is not a year of session ${session}.`;
+  const s = Number(d.slice(5)) >= 7 ? y : y - 1;
+  return s === start ? "" : `${d} falls in session ${s}-${String((s + 1) % 100).padStart(2, "0")}, not ${session}.`;
 }
 function sessionHint(ps) {
   const s = common(ps.map((p) => p.d.session));

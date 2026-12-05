@@ -19,7 +19,7 @@ from typing import Callable
 
 from pipeline.desk import judge
 from pipeline.desk.decisions import UNDATED, Desk, pieces
-from pipeline.manifest import match_exam, match_subject, session_of
+from pipeline.manifest import date_problem, match_exam, match_subject, session_of
 
 ROMAN = {"i": 1, "ii": 2, "iii": 3, "iv": 4, "v": 5, "vi": 6, "vii": 7, "viii": 8, "ix": 9, "x": 10}
 WORDS = {"first": 1, "second": 2, "third": 3, "fourth": 4, "fifth": 5, "sixth": 6, "seventh": 7, "eighth": 8, "ninth": 9, "tenth": 10}
@@ -254,7 +254,7 @@ def part_suggestion(reading: dict, ctx: dict, courses: list[dict], subjects_for:
             s["notes"].append("year from the file name")
     if not session and date and len(date) == 7:
         session = session_of(date)
-    elif session and date and len(date) == 7 and session_of(date) != session:
+    elif session and date and date_problem(date, session):  # Write's own rule: a year alone must be one of the session's too
         s["notes"].append(f"the date {date} is not in the printed session {session}")
         doubts += 1
     if not session and date:

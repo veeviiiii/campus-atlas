@@ -108,6 +108,20 @@ class NewAndCheck(IntakeTest):
         self.assertTrue(ok, printed)
         self.assertIn("ready", printed)
 
+    def test_an_exam_with_no_date_printed_needs_its_session(self):
+        quiet(intake.new, "bca", 1)
+        make_pdf(self.folder / "bca-sem1_2025-26_end.pdf", 1)
+        quiet(intake.new, "bca", 1)
+        manifest = self.folder / "manifest.yaml"
+        self.fill(manifest, exams=[{"id": "end", "name": "End Sem", "date": None, "session": "2025-26"}])
+        ok, printed = quiet(intake.check, manifest)
+        self.assertTrue(ok, printed)
+        self.fill(manifest, exams=[{"id": "end", "name": "End Sem", "date": None}])
+        ok, printed = quiet(intake.check, manifest)
+        self.assertFalse(ok)
+        self.assertIn("has no date and no session", printed)
+        self.assertIn("no date printed: date: null with its session", printed)
+
     def test_unknown_course_or_semester(self):
         with self.assertRaises(SystemExit):
             quiet(intake.new, "no-such-course", 1)
