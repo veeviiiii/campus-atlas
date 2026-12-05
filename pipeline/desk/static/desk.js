@@ -367,7 +367,7 @@ function renderEditor() {
   if (focus) { const el = ed.querySelector(`[data-f="${focus}"]`); if (el && el.tagName !== "SELECT") { el.focus(); if (el.setSelectionRange && el.value) el.setSelectionRange(el.value.length, el.value.length); } }
 }
 
-const keysHelp = () => `<details class="keys" ${S.keysOpen ? "open" : ""}><summary>Keyboard shortcuts</summary><p class="muted small"> <kbd>←</kbd> <kbd>→</kbd> previous / next · <kbd>A</kbd> accept the suggestion and go on · <kbd>U</kbd> use · <kbd>S</kbd> skip · <kbd>H</kbd> held back · <kbd>C</kbd> continues · <kbd>R</kbd> turn right · <kbd>Del</kbd> remove the selected black-out box</p></details>`;
+const keysHelp = () => `<details class="keys" ${S.keysOpen ? "open" : ""}><summary>Keyboard shortcuts</summary><p class="muted small"> <kbd>←</kbd> <kbd>→</kbd> previous / next · <kbd>A</kbd> accept the suggestion and go on · <kbd>N</kbd> no year printed (with the suggestion's course, subject and exam) and go on · <kbd>U</kbd> use · <kbd>S</kbd> skip · <kbd>H</kbd> held back · <kbd>C</kbd> continues · <kbd>R</kbd> turn right · <kbd>Del</kbd> remove the selected black-out box</p></details>`;
 
 function pageToolsHTML(key, ps) {
   const pg = pageOf(key), [src, n] = splitKey(key);
@@ -425,7 +425,7 @@ function fieldsHTML(ps) {
 
   return `
     ${problems.length ? `<p class="error small">⚠ ${problems.map(esc).join("<br>⚠ ")}</p>` : ""}
-    ${status === "held" ? `<p class="small warn" id="held-hint">Held back${reason && reason !== MIXED ? `: ${esc(reason)}` : ""}. Fill in what is missing below (the year goes in Session) and it becomes Use. If the paper prints no year anywhere, press No year printed.</p>` : ""}
+    ${status === "held" ? `<p class="small warn" id="held-hint">Held back${reason && reason !== MIXED ? `: ${esc(reason)}` : ""}. Fill in what is missing below (the year goes in Session) and it becomes Use. If the paper prints no year anywhere, press No year printed (<kbd>N</kbd>).</p>` : ""}
     <div class="status" id="status">${statusHTML(ps)}</div>
     <label class="small"><input type="checkbox" data-f="continues" ${cont === true ? "checked" : ""}> Continues the previous page (the same paper's next page)</label>
     ${locked ? `<p class="muted small">Takes its course, subject and exam from ${esc(followsLabel || "the page before it")}.</p>` : ""}
@@ -437,7 +437,7 @@ function fieldsHTML(ps) {
       <label>Semester</label>${semSel}
       <label>Subject</label><div>${subjectRow}</div>
       <label>Exam</label><select data-f="kind" ${dis}>${mixedOpt(kind)}${opt("", "—", kind)}${S.info.kinds.map((k) => opt(k.id, k.name, kind)).join("")}</select>
-      <label>Session</label><div class="row"><input type="text" data-f="session" list="sessions" value="${session === MIXED || session === UNDATED ? "" : esc(session)}" placeholder="${session === MIXED ? "— mixed —" : session === UNDATED ? "no year printed" : "2024-25 (academic year, July to June)"}" ${dis || (session === UNDATED ? "disabled" : "")}><button type="button" class="small ${session === UNDATED ? "on" : ""}" data-act="no-year" ${dis} style="flex:0" title="The paper prints no year anywhere: the site lists it under Year not printed">No year printed</button></div>
+      <label>Session</label><div class="row"><input type="text" data-f="session" list="sessions" value="${session === MIXED || session === UNDATED ? "" : esc(session)}" placeholder="${session === MIXED ? "— mixed —" : session === UNDATED ? "no year printed" : "2024-25 (academic year, July to June)"}" ${dis || (session === UNDATED ? "disabled" : "")}><button type="button" class="small ${session === UNDATED ? "on" : ""}" data-act="no-year" ${dis} style="flex:0" title="The paper prints no year anywhere: the site lists it under Year not printed. A page not accepted yet takes its suggestion's course, subject and exam too. Key: N (and goes on)">No year printed</button></div>
       <span class="hint error" id="session-hint">${sessionHint(ps)}</span>
       <label>Date</label><div id="date-cell">${dateCellHTML(ps)}</div>
       <span class="hint" id="date-hint">${dateHint(ps)}</span>
@@ -679,7 +679,7 @@ function subjectFromSuggestion(s) {
 
 /** What the suggestion can add to a held-back part: the empty fields it has a value for (often the
  *  year or exam from the file name). Never "No year printed": a paper held back for its year waits for
- *  one, and only "Use N with no year" (which asks first) puts it in with none. */
+ *  one, and only you put it in with none (No year printed or N, or "Use N with no year", which asks first). */
 function gains(part, s) {
   if (!s || s.status === "skip" || s.continues) return [];
   const here = (part.course || s.course) === s.course && (part.semester || s.semester) === s.semester;
@@ -736,8 +736,15 @@ async function fillAllHeld() {
   toast(`Filled ${filled} held-back paper${filled === 1 ? "" : "s"}: ${use} ${use === 1 ? "is" : "are"} Use now` + (filled - use ? `, ${filled - use} still miss something (see Held back).` : "."));
 }
 
-/** Take the suggestions of these pages as decisions (only pages not decided yet). Returns how many. */
-function acceptPages(keys) {
+/** The date a suggested part read, as its exam's date, unless that exam has one already. */
+function suggestedDate(s) {
+  if (s.date && s.course && s.semester && s.kind && validSession(s.session) && s.session !== UNDATED
+    && !S.state.exam_dates[examKey(s)] && !examInManifest(s.course, s.semester, s.session, s.kind)) S.state.exam_dates[examKey(s)] = s.date;
+}
+
+/** Take the suggestions of these pages as decisions (only pages not decided yet). Returns how many.
+ *  dates: false leaves the exam dates to the caller (No year printed replaces some sessions first). */
+function acceptPages(keys, dates = true) {
   let n = 0;
   for (const key of keys) {
     const sug = S.sugs[key];
@@ -747,11 +754,7 @@ function acceptPages(keys) {
     if (sug.split !== pg.split) { pg.split = sug.split; pg.at = 0.5; }
     pg.parts = sug.parts.map((s, i) => ({ ...blankPart(), note: (pg.parts[i] || {}).note || workedNote(s), status: s.status, reason: s.reason, continues: s.continues,
       course: s.course, semester: s.semester, subject: s.continues ? "" : suggestedSubject(s), kind: s.kind, session: s.session, rotation: s.rotation }));
-    for (const s of sug.parts) {
-      if (s.date && s.course && s.semester && s.kind && validSession(s.session) && !S.state.exam_dates[examKey(s)] && !examInManifest(s.course, s.semester, s.session, s.kind)) {
-        S.state.exam_dates[examKey(s)] = s.date;
-      }
-    }
+    if (dates) for (const s of sug.parts) suggestedDate(s);
     n++;
   }
   if (n) changed();
@@ -760,10 +763,50 @@ function acceptPages(keys) {
 
 function acceptAndGoOn() {
   const keys = [...new Set(selected().map((p) => p.key))];
-  if (!acceptPages(keys)) return;
-  const last = S.pieces.findIndex((p) => p.key === keys[keys.length - 1]);
-  const next = S.pieces.slice(last + 1).find((p) => undecided(p.key) && acceptable(p.key)) || S.pieces.slice(last + 1).find((p) => p.d.status === "todo");
+  if (acceptPages(keys)) goOn(keys);
+}
+
+/** Select the next page after these that waits for a decision: the next held-back paper on show when
+ *  these were held back, else the next page with a suggestion to accept, else the next one to do. */
+function goOn(keys, held = false) {
+  const after = S.pieces.slice(S.pieces.findIndex((p) => p.key === keys[keys.length - 1]) + 1);
+  const next = held ? after.find((p) => p.d.status === "held" && !(p.raw.continues && p.follows) && S.shown.has(p.key))
+    : after.find((p) => undecided(p.key) && acceptable(p.key)) || after.find((p) => p.d.status === "todo");
   if (next) select([next.id], next.id);
+}
+
+/** No year printed on the selected papers (N, and the button next to Session). A page not decided yet
+ *  takes its suggestion first, and a held-back paper the empty fields its suggestion knows, so course,
+ *  semester, subject and exam come in the same press. A paper with all of them is then Use; one still
+ *  missing something is held back, its reason saying what. Returns whether they were all held back. */
+function noYear() {
+  const ids = S.sel.slice(), before = selected();
+  if (!before.length) return false;
+  const held = before.every((p) => p.d.status === "held");
+  const taken = [...new Set(before.map((p) => p.key))].filter(takesSuggestion);
+  acceptPages(taken, false);
+  resolve();
+  for (const id of ids) {
+    const p = S.byId[id];
+    if (!p || (p.raw.continues && p.follows)) continue;
+    const part = editPage(p.key).parts[p.part], sug = S.sugs[p.key];
+    if (part.status === "skip") continue;
+    const s = part.status === "held" && sug && sug.parts.length === pageOf(p.key).parts.length ? sug.parts[p.part] : null;
+    for (const f of gains(part, s)) part[f] = f === "subject" ? suggestedSubject(s) : s[f];
+    part.session = UNDATED;
+    if (PAPER_FIELDS.every((f) => part[f])) Object.assign(part, { status: "use", reason: "" });
+    else if (part.status !== "use") Object.assign(part, { status: "held", reason: MISSING.filter(([f]) => !part[f]).map(([, why]) => why).join(", ") });
+  }
+  // The other paper of a two-paper photo keeps its year: its exam date as A would record it.
+  for (const key of taken) S.sugs[key].parts.forEach((s, i) => { if ((pageOf(key).parts[i] || {}).session === s.session) suggestedDate(s); });
+  changed();
+  return held;
+}
+/** A page N takes the suggestion of first: not decided yet, and nothing set by hand that the suggestion
+ *  would undo (a page marked Continues, or split into two papers another way, only gets No year printed). */
+function takesSuggestion(key) {
+  const pg = pageOf(key);
+  return undecided(key) && acceptable(key) && !pg.parts.some((x) => x.continues) && (!pg.split || pg.split === S.sugs[key].split);
 }
 
 async function fetchRead() {
@@ -896,7 +939,7 @@ $("#editor").addEventListener("click", async (e) => {
     return changed();
   }
   if (act === "reason") return setField("reason", b.dataset.reason);
-  if (act === "no-year") return setField("session", common(ps.map((p) => p.d.session)) === UNDATED ? "" : UNDATED);
+  if (act === "no-year") return common(ps.map((p) => p.d.session)) === UNDATED ? setField("session", "") : noYear();
   if (act === "turn") return turnPage(key, Number(b.dataset.deg));
   if (act === "turn-part") {
     const part = editPage(key).parts[ps[0].part];
@@ -1110,6 +1153,10 @@ document.addEventListener("keydown", (e) => {
   if (k === "arrowleft" || k === "arrowup" || k === "k") { e.preventDefault(); return step(-1); }
   if (!ps.length) return;
   if (k === "a") return acceptAndGoOn();
+  if (k === "n") {
+    const keys = [...new Set(ps.map((p) => p.key))];
+    return goOn(keys, noYear());
+  }
   if (k === "u" || k === "s" || k === "h") {
     for (const p of ps) if (!(p.raw.continues && p.follows)) editPage(p.key).parts[p.part].status = { u: "use", s: "skip", h: "held" }[k];
     return changed();

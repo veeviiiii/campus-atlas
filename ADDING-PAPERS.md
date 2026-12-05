@@ -77,7 +77,11 @@ The step bar at the top shows what is done and the one thing to do next: **Open*
 - **No year printed** (next to Session) is for a paper that prints its year nowhere, not even in the
   file name. It becomes **Use** with no date to fill in: its exam is `end-undated` (`mst1-undated`,
   ...), and the site lists it on the subject page under "Year not printed". A second such paper of the
-  same subject and exam goes in `end-undated-2`, since it is another sitting. The model's suggestion
+  same subject and exam goes in `end-undated-2`, since it is another sitting. `N` does the same and
+  goes on to the next page (the next held-back one when you are going through those). On a page not
+  accepted yet, both take the suggestion's course, semester, subject and exam in the same press, even
+  when it suggests holding the paper back for its year; on a held-back paper they fill the empty
+  fields its suggestion knows. One still missing its test or subject stays held back for that. The model's suggestion
   already says **No year printed** for a paper whose test and subject it read and that prints no date
   or year at all, with none in its file name either; it is never one of the sure ones. Check the
   picture, and if another paper of the same sitting prints the year, set Session instead (once
@@ -90,7 +94,8 @@ The step bar at the top shows what is done and the one thing to do next: **Open*
   set it once.
 - **Continues the previous page** (`C`) for a paper's second page: it takes that paper's subject and exam.
 
-Keys: `←` `→` move, `A` accept the suggestion and go on, `U` use, `S` skip, `H` held back,
+Keys: `←` `→` move, `A` accept the suggestion and go on, `N` no year printed (with the suggestion's
+course, subject and exam) and go on, `U` use, `S` skip, `H` held back,
 `C` continues, `R` turn, `Del` removes the selected black-out box. Everything is saved as you go to
 `desk-decisions.json` in the folder of sources: close the page whenever you like and open the folder
 again to carry on.
