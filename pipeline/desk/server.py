@@ -355,8 +355,15 @@ class App:
         exams = [{"id": str(e.get("id")), "name": e.get("name"), "date": None if e.get("date") is None else str(e.get("date")), "session": export._session(e),
                   "set_in_semester": e.get("set_in_semester")}
                  for e in m.get("exams") or [] if "TODO" not in str(e.values()) and e.get("id") not in mine.get("exams", [])]
-        papers = [{"subject": p.get("subject"), "exam": f.get("exam"), "file": f.get("file"), "page": p.get("page")}
-                  for f in m.get("files") or [] if f.get("file") not in mine.get("files", []) for p in f.get("pages") or []]
+        papers = []  # every page; a continuing page has the class section of the page before it
+        for f in m.get("files") or []:
+            if f.get("file") in mine.get("files", []):
+                continue
+            section = ""
+            for p in f.get("pages") or []:
+                if not p.get("continues_previous"):
+                    section = str(p.get("class_section") or "")
+                papers.append({"subject": p.get("subject"), "exam": f.get("exam"), "file": f.get("file"), "page": p.get("page"), "class_section": section})
         return {"manifest": rel, "exists": path.exists(), "subjects": subjects, "exams": exams, "papers": papers}
 
     # ------------------------------------------------------------ pictures
@@ -501,8 +508,8 @@ class App:
 
     def known(self, course: str, sem: int) -> dict:
         """What judge.py may know of a course-semester besides the open folder: its subjects, the
-        sittings each already has a paper in (from the manifest), and how some of its questions begin
-        (from its pack, when one is built)."""
+        sittings each already has a paper in (from the manifest, with the paper's class section), and how
+        some of its questions begin (from its pack, when one is built)."""
         subjects, sittings, samples = self.subjects_for(course, sem), {}, {}
         try:
             info, c = self.manifest_info(course, sem), intake.find_course(course, sem)
@@ -513,7 +520,7 @@ class App:
         for p in info["papers"]:
             exam = str(p.get("exam") or "")
             if p.get("subject") and session.get(exam):
-                sittings.setdefault(str(p["subject"]), set()).add(("s", exam_kind(exam), session[exam]))
+                sittings.setdefault(str(p["subject"]), set()).add(("s", exam_kind(exam), session[exam], p["class_section"]))
         samples = judge.pack_samples(intake.ROOT / "packs" / c["college"] / f"{c['id']}-sem{sem}.json")
         return {"subjects": subjects, "sittings": sittings, "samples": samples}
 

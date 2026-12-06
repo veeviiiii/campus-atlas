@@ -149,8 +149,8 @@ class NewAndCheck(IntakeTest):
             self.assertIn(problem, printed)
 
     def test_two_papers_of_a_subject_in_one_exam_are_refused(self):
-        # Section A and Section B of one sitting: their question ids would be the same, so no topic
-        # grouping could work. Found by the check, before a run spends its model calls on them.
+        # Two papers of a subject in one exam with no class_section: their question ids would be the same,
+        # so no topic grouping could work. Found by the check, before a run spends its model calls on them.
         quiet(intake.new, "bca", 1)
         make_pdf(self.folder / "bca-sem1_2025-26_end.pdf", 2)
         quiet(intake.new, "bca", 1)
@@ -162,10 +162,50 @@ class NewAndCheck(IntakeTest):
         ok, printed = quiet(intake.check, manifest)
         self.assertFalse(ok)
         self.assertIn("maths has two papers in exam end (bca-sem1_2025-26_end.pdf#p1, and bca-sem1_2025-26_end.pdf#p2)", printed)
-        m["files"][0]["pages"][1] = {"page": 2, "skip": "Section B of the same sitting"}
+        self.assertIn("give each its class_section on its first page", printed)  # a real Section B paper is kept, not skipped
+        m["files"][0]["pages"][1] = {"page": 2, "skip": "the same paper photographed twice"}
         manifest.write_text(yaml.safe_dump(m), encoding="utf-8")
         ok, printed = quiet(intake.check, manifest)
         self.assertTrue(ok, printed)
+
+    def test_a_paper_per_class_section_is_ready(self):
+        # IIPS sets a Section A and a Section B paper in one sitting: one exam, a letter per paper.
+        quiet(intake.new, "bca", 1)
+        self.assertIn("class_section: B", (self.folder / "manifest.yaml").read_text(encoding="utf-8"))  # the template says how
+        make_pdf(self.folder / "bca-sem1_2025-26_end.pdf", 4)
+        quiet(intake.new, "bca", 1)
+        manifest = self.folder / "manifest.yaml"
+        self.fill(manifest)
+        m = yaml.safe_load(manifest.read_text(encoding="utf-8"))
+        m["files"][0]["pages"] = [
+            {"page": 1, "subject": "maths", "class_section": "A"},
+            {"page": 2, "subject": "maths", "continues_previous": True},
+            {"page": 3, "subject": "maths", "class_section": "B"},
+            {"page": 4, "subject": "maths", "continues_previous": True, "class_section": "B"},
+        ]
+        manifest.write_text(yaml.safe_dump(m), encoding="utf-8")
+        ok, printed = quiet(intake.check, manifest)
+        self.assertTrue(ok, printed)
+
+        m["files"][0]["pages"][3] = {"page": 4, "subject": "maths", "continues_previous": True, "class_section": "A"}
+        manifest.write_text(yaml.safe_dump(m), encoding="utf-8")
+        ok, printed = quiet(intake.check, manifest)
+        self.assertFalse(ok)
+        self.assertIn("page 4: continues_previous, but says class_section: A and its paper is Section B", printed)
+        self.assertNotIn("Traceback", printed)
+
+        m["files"][0]["pages"][3] = {"page": 4, "subject": "maths", "continues_previous": True}
+        m["files"][0]["pages"][2] = {"page": 3, "subject": "maths", "class_section": "Section B"}
+        manifest.write_text(yaml.safe_dump(m), encoding="utf-8")
+        ok, printed = quiet(intake.check, manifest)
+        self.assertFalse(ok)
+        self.assertIn("page 3: class_section 'Section B' should be one capital letter", printed)
+
+        m["files"][0]["pages"][2] = {"page": 3, "subject": "maths"}  # Section A next to a paper with no letter
+        manifest.write_text(yaml.safe_dump(m), encoding="utf-8")
+        ok, printed = quiet(intake.check, manifest)
+        self.assertFalse(ok)
+        self.assertIn("maths has a Section A paper and a paper with no class_section in exam end", printed)
 
     def test_a_skipped_page_needs_its_reason_and_no_subject(self):
         quiet(intake.new, "bca", 1)

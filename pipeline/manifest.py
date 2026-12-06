@@ -13,7 +13,16 @@ mst1 and mst1-2024-25 for 2024-25.
 
 A paper that prints no year at all is kept too: its exam is "<kind>-undated" (end-undated), with no
 date and no session (both null). A second such paper of the same subject and kind goes in
-"<kind>-undated-2", and so on: two papers of one subject never share an exam.
+"<kind>-undated-2", and so on: two papers of one subject never share an exam. (A manifest written by
+hand may put two class sections' papers of one known sitting in one no-year exam (below); the intake
+desk never does, since nothing printed shows two no-year papers are one sitting.)
+
+Some colleges set one paper per class section in a sitting (the paper prints "I Semester (Section-B)").
+Each such paper says `class_section: B` (one capital letter) on its first page; its continuing pages
+inherit it. The Section A and B papers of one test share that test's exam id (their PDFs may be one or
+two): the exam id is what makes them one sitting, so scores count it once. In one exam a subject has
+either one paper with no class_section or one paper per letter. This is not the "SECTION A" heading
+inside a paper (a question's `section`).
 
 A paper set in another semester of the course (the syllabus moved its subject here) keeps the sitting
 it was set in: its exam says `set_in_semester: 5` and its id adds that semester, "<kind>-<session>-sem5"
@@ -36,6 +45,7 @@ ROMAN = {"i": "1", "ii": "2", "iii": "3", "iv": "4", "v": "5"}
 EXAM_KINDS = ("mst1", "mst2", "mst3", "end")  # in the order they are held within a semester
 UNDATED = re.compile(r"(mst1|mst2|mst3|end)-undated(?:-([2-9]|[1-9]\d+))?")
 DATE = re.compile(r"\d{4}(-(0[1-9]|1[0-2]))?")  # an exam date: "2025-10", or "2025" when no paper prints the month
+CLASS_SECTION = re.compile(r"[A-Z]")  # a paper's class section: "B" for one printed "(Section-B)"
 
 
 @dataclass
@@ -46,6 +56,7 @@ class PageInfo:
     subject: str
     rotation: int | None = None
     continues_previous: bool = False
+    class_section: str | None = None  # "A", "B"...: the paper is one class section's paper of its sitting
 
     @property
     def ref(self) -> str:
@@ -58,11 +69,13 @@ class PageInfo:
 
 @dataclass
 class Paper:
-    """One exam paper of one subject: one or more consecutive pages."""
+    """One exam paper of one subject: one or more consecutive pages. class_section is set when its
+    sitting has a paper per class section ("A", "B"...), else None."""
 
     subject: str
     exam: str
     pages: list[PageInfo]
+    class_section: str | None = None
 
     @property
     def ref(self) -> str:
@@ -209,42 +222,80 @@ def sessions(m: dict, exam_ids: set[str] | None = None) -> list[str]:
     return sorted({e["session"] for e in m["exams"] if e["session"] and (exam_ids is None or e["id"] in exam_ids)})
 
 
+def class_section_problem(value) -> str | None:
+    """What is wrong with a page's class_section, or None. The intake check uses this too."""
+    if value is None or (isinstance(value, str) and CLASS_SECTION.fullmatch(value)):
+        return None
+    return f"class_section {value!r} should be one capital letter, e.g. class_section: B for a paper that prints \"Section-B\""
+
+
 def page_infos(m: dict) -> list[PageInfo]:
+    """Every page the pipeline reads. A continues_previous page takes its paper's class_section; a
+    class_section that is not one capital letter, or a continuing page that gives another letter than its
+    paper, is refused (ValueError)."""
     out = []
     for f in m["files"]:
         for p in f["pages"]:
             if "skip" in p:  # left out on purpose; the reason is in the manifest
                 continue
-            out.append(PageInfo(f["file"], f["exam"], p["page"], p["subject"], p.get("rotation"), p.get("continues_previous", False)))
+            section = p.get("class_section")
+            if why := class_section_problem(section):
+                raise ValueError(f"{f['file']} page {p['page']}: {why}")
+            prev = out[-1] if out else None
+            if p.get("continues_previous", False) and prev and (prev.subject, prev.exam) == (p["subject"], f["exam"]):
+                if section is None:  # the letter is written on a paper's first page
+                    section = prev.class_section
+                elif section != prev.class_section:
+                    paper = f"Section {prev.class_section}" if prev.class_section else "no class_section"
+                    raise ValueError(f"{f['file']} page {p['page']}: continues a paper with {paper}, so it cannot say class_section: "
+                                     f"{section} (give the letter on the first page of a paper only)")
+            out.append(PageInfo(f["file"], f["exam"], p["page"], p["subject"], p.get("rotation"), p.get("continues_previous", False), section))
     return out
 
 
 def papers(m: dict) -> list[Paper]:
-    """Group pages into papers; a page with continues_previous joins the paper before it."""
+    """Group pages into papers; a page with continues_previous joins the paper before it when that paper
+    has the same subject, exam and class_section."""
     out: list[Paper] = []
     for p in page_infos(m):
-        if p.continues_previous and out and out[-1].subject == p.subject and out[-1].exam == p.exam:
+        if p.continues_previous and out and (out[-1].subject, out[-1].exam, out[-1].class_section) == (p.subject, p.exam, p.class_section):
             out[-1].pages.append(p)
         else:
-            out.append(Paper(p.subject, p.exam, [p]))
+            out.append(Paper(p.subject, p.exam, [p], p.class_section))
     return out
 
 
 def same_sitting_twice(m: dict) -> list[str]:
-    """Two papers of one subject in one exam (Section A and Section B, say): their questions would get
-    the same ids, so grouping them into topics cannot work and every question would end up unsure. Found
-    here, before any model call, instead of after a run's worth of them."""
-    first: dict[tuple[str, str], str] = {}
+    """Two papers of one subject in one exam that the pipeline cannot tell apart: their questions would get
+    the same ids, so grouping them into topics cannot work and every question would end up unsure. In one
+    exam a subject has either one paper with no class_section or one paper per class section (A, B...).
+    Refused: two papers with no class_section, two of the same section, and one with no class_section
+    next to a lettered one. Found here, before any model call, instead of after a run's worth of them.
+    Raises ValueError for a page with a bad class_section (see page_infos)."""
+    first: dict[tuple[str, str], dict[str | None, str]] = {}  # (subject, exam) -> class_section -> its first paper
     out = []
     for paper in papers(m):
-        key = (paper.subject, paper.exam)
-        if key in first:
-            out.append(f"{paper.subject} has two papers in exam {paper.exam} ({first[key]}, and {paper.ref}): the pipeline "
-                       "can keep only one paper of a subject per exam. If the second page continues the first paper, mark it "
-                       "continues_previous: true; if it is another paper of the same sitting (another section or set), skip one "
-                       "with its reason")
+        seen = first.setdefault((paper.subject, paper.exam), {})
+        s = paper.class_section
+        if s is None and None in seen:
+            out.append(f"{paper.subject} has two papers in exam {paper.exam} ({seen[None]}, and {paper.ref}): the pipeline "
+                       "keeps one paper of a subject per exam, or one per class section. If the second page continues the "
+                       "first paper, mark it continues_previous: true; if the two papers print different class sections "
+                       "(\"Section-A\", \"Section-B\"), give each its class_section on its first page; if it is the same paper "
+                       "twice, skip one with its reason")
+        elif s in seen:
+            out.append(f"{paper.subject} has two Section {s} papers in exam {paper.exam} ({seen[s]}, and {paper.ref}): a "
+                       "class section has one paper per exam. If the second page continues the first paper, mark it "
+                       "continues_previous: true; if it is another section's paper, fix its class_section; if it is the same "
+                       "paper twice, skip one with its reason")
+        elif seen and (s is None or None in seen):
+            other = None if s is not None else next(iter(seen))
+            was, now = (f"Section {x} paper" if x else "paper with no class_section" for x in (other, s))
+            out.append(f"{paper.subject} has a {was} and a {now} in exam {paper.exam} ({seen[other]}, and {paper.ref}): "
+                       "when a sitting has a paper per class section, every paper of the subject in that exam needs its "
+                       "class_section (on its first page); if one is not a paper of that sitting, skip it with its reason")
         else:
-            first[key] = paper.ref
+            seen[s] = paper.ref
     return out
 
 

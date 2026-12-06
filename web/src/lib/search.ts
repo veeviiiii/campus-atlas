@@ -3,7 +3,7 @@
 // About 0.5 KB per question (20 KB gzipped per semester of papers): split it per pack once it passes a few MB.
 // Pure helpers: safe on the server and the client.
 
-import { cameBackMap, examLabels, inOrder, placedQuestions, sessionOf } from "./papers";
+import { cameBackMap, examLabels, inOrder, placedQuestions, sessionOf, type CameBack } from "./papers";
 import type { PackEntry, Question } from "./types";
 
 export interface SearchPack {
@@ -20,8 +20,8 @@ export interface SearchDoc {
   pack: number; // index into SearchIndex.packs
   subject: string;
   topic: { id: string; name: string; unit: string };
-  q: Question;
-  cameBack?: { exam: string; type: string }; // a later exam asked it again
+  q: Question; // with its class_section when its sitting had a paper per section
+  cameBack?: CameBack; // a later exam asked it again (and its section paper, when it had several)
 }
 
 export interface SearchIndex {

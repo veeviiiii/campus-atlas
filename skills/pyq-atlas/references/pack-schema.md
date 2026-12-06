@@ -4,7 +4,7 @@ One pack holds every year of one course-semester.
 
 ```jsonc
 {
-  "schema_version": "1.4",
+  "schema_version": "1.5",
   "college": {"id": "davv-sdsf", "name": "...", "city": "Indore", "lat": 22.69, "lng": 75.87},
   "course": {"id": "mtech-aids-dual", "name": "...", "semester": 1},
   "sources": {
@@ -25,9 +25,9 @@ One pack holds every year of one course-semester.
       "blind_spot": false,          // asked in an End Sem, never in a mid-sem (any year)
       "topics": [{
         "id": "physics-1-u1-t1", "name": "Damped oscillation",
-        "exams_count": 2,           // distinct exams that asked this topic, all years
+        "exams_count": 2,           // distinct exams (sittings, not papers) that asked this topic, all years
         "is_repeat": true,          // an End Sem asked it after an earlier paper (that year's mid-sems or any earlier year)
-        "total_marks": 25,          // each printed question counted once
+        "total_marks": 25,          // each printed question counted once; each exam once, at its heavier section paper
         "questions": [{
           "id": "physics-1-end-q8", "exam": "end",
           "text": "... LaTeX inside $...$ ...", "marks": 10,
@@ -35,7 +35,8 @@ One pack holds every year of one course-semester.
           "page_ref": "End_sem_pyq_sem1.pdf#p5",
           "repeat_of": [{"id": "physics-1-mst2-q1", "type": "exact", "similarity": 0.998}],
           "confidence": 0.9,
-          "corrected": true         // only when a human correction changed it (corrections.yaml)
+          "corrected": true,        // only when a human correction changed it (corrections.yaml)
+          "class_section": "A"      // only on a paper of a sitting split by class section (schema 1.5)
         }],
         "quiz": [{"q": "...", "options": ["a", "b", "c", "d"], "answer": 1, "why": "..."}]
       }],
@@ -70,6 +71,16 @@ One pack holds every year of one course-semester.
   for the semester's own papers. In its session it sorts before the pack's own sittings when that
   semester is odd, after them when it is even (the manifest check only accepts a semester of the other
   parity than the pack's). The site names it "MST-2 (Sem 5)".
+- A sitting split by class section (schema 1.5): the test has a separate paper per class section and
+  each prints its section ("I Semester (Section-A)"). The papers share the sitting's one exam (in
+  `sources.exams`, unchanged), and their questions carry `class_section` (`"A"`, `"B"`, ...). The key
+  is absent on every other question, never null. Ids: `<subject>-<exam>-q<N>` for Section A, as with
+  no section, so they do not move when a Section B paper is added later; `<subject>-<exam>-<letter>-q<N>`
+  for the other sections (`digital-electronics-end-b-q3`). N starts at 1 on each paper. Within an
+  exam, Section A comes before Section B. Scores count exams (sittings), not papers: `exams_count`
+  counts the exam once, `repeat_of` never links two questions of one exam, and `total_marks` sums each
+  section paper (each printed question once), keeps the larger per exam and adds over exams. The site
+  shows each section's paper on its own, with "Section B" in its title.
 - `repeat_of` always points back in time (a later question links to an earlier one, possibly from an earlier year).
 - `repeat_of.type`: `exact` | `near` | `same-topic`.
 - `confidence`: 0.9 for a validated extraction, minus 0.1 if it sat at the page edge and needed the

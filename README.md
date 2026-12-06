@@ -158,7 +158,7 @@ Older years of an existing course are just as welcome: they make Likely topics b
 - **Few years of papers:** one to three per semester, and not every exam of every year. A topic asked
   once may still be important.
 - **Likely topics is a frequency score**, not a prediction model: it ranks what was asked most often and
-  most heavily, out of that subject's own papers. Fewer than three papers: no score, only the list.
+  most heavily, out of that subject's own papers. Fewer than three exams (a sitting's Section A and B papers count as one): no score, only the list.
   A real model needs 3+ years of papers and a test against a year it has not seen.
 - **No syllabus was used** for this pack: units and topics are grouped from the questions themselves.
   When a syllabus is used it is the 2024-29 batch's, which may be outdated, and the site labels it as old.

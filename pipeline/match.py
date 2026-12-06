@@ -43,10 +43,13 @@ class Grouping(BaseModel):
 
 
 def question_line(q: dict) -> str:
+    """One question in the grouping prompt: "[id] (exam) text", or "[id] (end, Section B) text" for a
+    class section's paper. The prompt is a cache key, so a question with no class_section keeps its line."""
     text = " ".join(q["text"].split())
     if q.get("sub_parts"):
         text += " [parts: " + "; ".join(q["sub_parts"]) + "]"
-    return f"[{q['id']}] ({q['exam']}) {text[:400]}"
+    where = q["exam"] + (f", Section {q['class_section']}" if q.get("class_section") else "")
+    return f"[{q['id']}] ({where}) {text[:400]}"
 
 
 def group_subject(subject: str, questions: list[dict], sessions: list[str]) -> tuple[Grouping | None, list[str], str | None]:

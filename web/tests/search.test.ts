@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { entry } from "./fixture";
+import { entry, logic, pack } from "./fixture";
 import { buildSearchIndex, highlighter, normalize, prepare, queryTokens, search } from "../src/lib/search";
 
 const index = buildSearchIndex([entry()]);
@@ -42,6 +42,19 @@ test("words in the question count more than its topic, its topic more than its s
   assert.deepEqual(ids("oscillations"), ["physics-mst2-q2", "physics-end-q10"]);
   assert.equal(ids("relativity").length, 2); // unit name
   assert.equal(ids("applied physics").length, 5); // subject alias
+});
+
+test("a question keeps its class section in the index; a pack without sections has none", () => {
+  const sectioned = buildSearchIndex([{ key: "test-college/test-course-sem1", pack: pack([logic()]) }]);
+  const b = sectioned.docs.find((d) => d.q.id === "logic-end-b-q1");
+  assert.equal(b?.q.class_section, "B");
+  assert.equal(sectioned.docs.find((d) => d.q.id === "logic-mst1-q1")?.q.class_section, undefined);
+  assert.deepEqual(sectioned.docs.find((d) => d.q.id === "logic-mst1-q1")?.cameBack, { exam: "end", type: "near", class_section: "B" });
+  assert.equal(
+    sectioned.packs[0].exams.filter((e) => e.id === "end").length,
+    1, // one exam, both papers
+  );
+  assert.doesNotMatch(JSON.stringify(index), /class_section/);
 });
 
 test("results mark whole words, maths left alone", () => {

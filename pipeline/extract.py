@@ -136,12 +136,18 @@ def extract_paper(paper: Paper, images: list[Path], max_marks: float | None, m: 
             good += [q.model_copy(update={"page": k}) for q in qs]
             retried = retried or r
 
+    # Ids: <subject>-<exam>-q<N>, and <subject>-<exam>-<letter>-q<N> (x-end-b-q1) for a class section other
+    # than A, so the ids of a sitting's Section A paper (or its only paper) never move when a Section B
+    # paper is added. N starts at 1 on each paper.
+    s = paper.class_section
+    stem = f"{paper.subject}-{paper.exam}" + (f"-{s.lower()}" if s and s != "A" else "")
     out = []
     for i, q in enumerate(sorted(good, key=lambda q: q.page), start=1):
         pg = paper.pages[q.page - 1]
         out.append({
-            "id": f"{paper.subject}-{paper.exam}-q{i}",
+            "id": f"{stem}-q{i}",
             "exam": paper.exam,
+            **({"class_section": s} if s else {}),
             **q.model_dump(),
             "page_ref": pg.ref,
             "extract_retried": retried,

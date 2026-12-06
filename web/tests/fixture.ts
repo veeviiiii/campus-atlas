@@ -64,6 +64,60 @@ export function physics(): Subject {
   };
 }
 
+/** A question on one class section's paper (schema 1.5): "B" ids carry "-b-" before the number. */
+export function inSection(q: Question, section: string, page: string): Question {
+  return { ...q, class_section: section, page_ref: page };
+}
+
+/**
+ * A subject at a college that sets one paper per class section: an MST-1 paper, then an End Sem with a
+ * Section A and a Section B paper (one exam, "end"). The topics carry what the pipeline would write:
+ * exams_count counts exams, total_marks counts each exam once at its heavier section paper, and a topic
+ * asked only in the two End Sem papers is not a repeat (no link between papers of one exam).
+ *
+ *   MST-1:           q1 Binary Codes 5, q2 Flip-Flops 5
+ *   End Sem, Sec A:  q1 Logic Gates 10, q2 Binary Codes 10
+ *   End Sem, Sec B:  q1 Binary Codes 10 (near MST-1 q1), q2 Logic Gates 10, q3 Flip-Flops 8
+ */
+export function logic(): Subject {
+  const a = (q: Question) => inSection(q, "A", "paper_end.pdf#p1");
+  const b = (q: Question) => inSection(q, "B", "paper_end.pdf#p2");
+  const codes = topic(
+    "codes",
+    "Binary Codes",
+    [
+      question("logic-mst1-q1", "mst1", 5, "Convert 45 to Gray code."),
+      a(question("logic-end-q2", "end", 10, "Explain the Gray code with an example.")),
+      b(question("logic-end-b-q1", "end", 10, "Explain the Gray code and where it is used.", [{ id: "logic-mst1-q1", type: "near" }])),
+    ],
+    true,
+  );
+  codes.total_marks = 15; // 5 + the heavier End Sem paper's 10
+  const gates = topic("gates", "Logic Gates", [
+    a(question("logic-end-q1", "end", 10, "Realise XOR with NAND gates only.")),
+    b(question("logic-end-b-q2", "end", 10, "Realise an XOR gate using only NAND gates.")),
+  ]);
+  gates.total_marks = 10;
+  const flipflops = topic(
+    "flipflops",
+    "Flip-Flops",
+    [question("logic-mst1-q2", "mst1", 5, "Explain the SR flip-flop."), b(question("logic-end-b-q3", "end", 8, "Explain the JK flip-flop."))],
+    true,
+  );
+  return {
+    id: "logic",
+    name: "Digital Logic",
+    aliases: [],
+    codes_seen: [],
+    off_syllabus: [],
+    units: [
+      unit("logic-u1", "Number Systems", [codes]),
+      unit("logic-u2", "Gates", [gates], true),
+      unit("logic-u3", "Sequential Circuits", [flipflops]),
+    ],
+  };
+}
+
 export function pack(subjects: Subject[] = [physics()]): Pack {
   return {
     schema_version: "1.1",

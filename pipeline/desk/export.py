@@ -10,6 +10,11 @@ the other papers of that test and year; only a date that is given is checked.
 A paper with no year printed (session "undated") goes in exam <kind>-undated, with no date. A second
 such paper of the same subject and exam is another sitting, so it goes in <kind>-undated-2 (PDF
 ..._undated-2_<exam>.pdf), and so on; the desk's numbers start after any the manifest already has.
+A paper with a class section is no different: nothing printed shows two no-year papers are one sitting.
+
+A paper with a class section (it prints "(Section-B)") gets `class_section: B` on its first page. Two of
+the desk's papers of one subject in one exam that the pipeline would refuse (manifest.same_sitting_twice:
+no section on both, the same section, or a section on one only) stop the Write before anything is written.
 
 The merge edits the manifest as text, so every comment and line already in it stays as it is. The
 desk only changes what it added itself, recorded in desk-decisions.json under `written`: its exams,
@@ -31,10 +36,11 @@ from typing import Callable
 import yaml
 
 from pipeline import intake
-from pipeline.desk.decisions import SESSION, UNDATED, Desk, Piece, exam_key, pieces, save
+from pipeline.desk.decisions import SESSION, UNDATED, Desk, Piece, different_sections, exam_key, pieces, save
 from pipeline.desk.geometry import render_part
 from pipeline.desk.sources import Source, load_page, page_key
-from pipeline.manifest import EXAM_KINDS, date_problem, exam_kind, is_undated, session_of, undated_id, undated_number
+from pipeline.manifest import EXAM_KINDS, date_problem, exam_kind, is_undated, same_sitting_twice, session_of, undated_id, undated_number
+from pipeline.manifest import papers as manifest_papers
 
 KIND_NAMES = {"mst1": "MST-1", "mst2": "MST-2", "mst3": "MST-3", "end": "End Sem"}
 SUBJECT_ID = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
@@ -132,8 +138,10 @@ def file_lines(f: dict, ind: int) -> list[str]:
     pad = " " * (ind + 2)
     out = [" " * ind + f"- file: {f['file']}" + (f"   # {f['comment']}" if f.get("comment") else ""), pad + f"exam: {f['exam']}", pad + "pages:"]
     for p in f["pages"]:
+        # class_section on a paper's first page only: its continuing pages take it.
         # rotation 0: the desk has already turned the page the way the maintainer set, so the pipeline does not ask
-        line = pad + f"  - {{page: {p['page']}, subject: {p['subject']}" + (", continues_previous: true" if p["continues"] else "") + ", rotation: 0}"
+        section = f", class_section: {p['class_section']}" if p.get("class_section") and not p["continues"] else ""
+        line = pad + f"  - {{page: {p['page']}, subject: {p['subject']}" + (", continues_previous: true" if p["continues"] else "") + section + ", rotation: 0}"
         out.append(line + (f"   # {p['comment']}" if p.get("comment") else ""))
     return out
 
@@ -414,23 +422,56 @@ def _fill(t: Target, desk: Desk, plan: Plan, desk_name: str) -> None:
         else:
             t.subjects.append(mine[sid])
 
-    # Files: one per exam; warn when the manifest already has this subject in this exam.
+    # Files: one per exam; warn when the manifest already has this subject in this exam (in the same class
+    # section, or one of the two has none: a Section A paper there and the desk's Section B is a pair).
     foreign_files = [f for f in m.get("files") or [] if f.get("file") not in t.before["files"]]
-    have = {(p.get("subject"), f.get("exam")): f"{f.get('file')} p{p.get('page')}" for f in foreign_files for p in f.get("pages") or []}
+    have: dict[tuple, str] = {}  # (subject, exam, class section) -> "<file> p<N>"; a continuing page takes the section of the page before
+    for f in foreign_files:
+        section = ""
+        for p in f.get("pages") or []:
+            if not p.get("continues_previous"):
+                section = str(p.get("class_section") or "")
+            have[(p.get("subject"), f.get("exam"), section)] = f"{f.get('file')} p{p.get('page')}"
     assigned: set[str] = set()
     for s, k in order:
         name = file_name(folder, pdf_base(t.course["id"], t.semester, s, k), {str(f.get("file")) for f in foreign_files}, set(t.before["files"]), assigned)
         assigned.add(name)
         pages = []
         for i, p in enumerate(t.groups[(s, k)], start=1):
-            d = p.decision
-            if (d.subject, ids[(s, k)]) in have and not d.continues:
-                plan.problem("warnings", f"{t.rel} already has {d.subject} in {ids[(s, k)]} ({have[(d.subject, ids[(s, k)])]}): is this a duplicate?", p)
+            d, eid = p.decision, ids[(s, k)]
+            hit = next((x for x in have if x[:2] == (d.subject, eid) and not different_sections(d.class_section, x[2])), None)
+            if hit and not d.continues:
+                why = ("is this a duplicate?" if hit[2] == d.class_section else "set this paper's Section, or is this a duplicate?" if hit[2]
+                       else "that paper has no class_section; give it one in the manifest, or is this a duplicate?")
+                plan.problem("warnings", f"{t.rel} already has {d.subject}" + (f" Section {hit[2]}" if hit[2] else "") + f" in {eid} ({have[hit]}): {why}", p)
             page = desk.page(p.key)
             comment = "; ".join(x for x in (p.label, "blacked out" if page.boxes else "", d.note.replace("\n", " ")) if x)
-            pages.append({"page": i, "subject": d.subject, "continues": d.continues, "comment": comment, "piece": p})
+            pages.append({"page": i, "subject": d.subject, "continues": d.continues, "class_section": d.class_section, "comment": comment, "piece": p})
         t.files.append({"file": name, "exam": ids[(s, k)], "session": s, "kind": k, "pages": pages, "comment": f'made by the intake desk from "{desk_name}"'})
     t.remove = [f for f in t.before["files"] if f not in assigned]
+    sitting_clashes(t, plan)
+
+
+def sitting_clashes(t: Target, plan: Plan) -> None:
+    """Two of the desk's papers of one subject in one exam that the pipeline would refuse, as errors, so nothing
+    is written: the rule intake check applies (manifest.same_sitting_twice), run on the desk's files as they
+    would be written, with each page named by the part it comes from. A clash with a paper the desk did not
+    write is only a warning (above), as before: intake check reports it after the Write."""
+    if not t.files:
+        return
+    where = {f"{f['file']}#p{p['page']}": p["piece"] for f in t.files for p in f["pages"]}  # page ref -> its part
+    try:
+        m = yaml.safe_load("\n".join(["files:", *(line for f in t.files for line in file_lines(f, 2))]))
+        clashes = same_sitting_twice(m)
+        first = {pg.ref: where[paper.pages[0].ref] for paper in manifest_papers(m) for pg in paper.pages}  # page ref -> its paper's first part
+    except (ValueError, yaml.YAMLError) as e:  # never expected: decisions.py checks every value first
+        plan.problem("errors", f"{t.rel}: the desk's pages would not make a manifest the pipeline reads ({e})")
+        return
+    refs = re.compile("|".join(re.escape(r) for r in sorted(where, key=len, reverse=True)))
+    for message in clashes:
+        found = refs.findall(message)  # the paper that clashes is named last
+        plan.problem("errors", refs.sub(lambda x: where[x[0]].label, message) + ". On the desk: tick Continues, set each paper's Section, or Skip one",
+                     first[found[-1]] if found else None)
 
 
 def summary(plan: Plan) -> dict:
@@ -440,7 +481,8 @@ def summary(plan: Plan) -> dict:
         out.append({
             "manifest": t.rel, "exists": t.exists, "course": t.course["id"], "course_name": t.course["name"], "semester": t.semester,
             "files": [{"file": f["file"], "exam": f["exam"], "exam_name": f"{KIND_NAMES[f['kind']]} {session_label(f['session'])}", "exists": (t.path.parent / f["file"]).exists(),
-                       "pages": [{"page": p["page"], "piece": p["piece"].id, "label": p["piece"].label, "subject": p["subject"], "continues": p["continues"]} for p in f["pages"]]}
+                       "pages": [{"page": p["page"], "piece": p["piece"].id, "label": p["piece"].label, "subject": p["subject"], "continues": p["continues"],
+                                  "class_section": p["class_section"]} for p in f["pages"]]}
                       for f in t.files],
             "exams": [{**e, "state": "add" if e["id"] not in t.before["exams"] else "update"} for e in t.exams] + [{**e, "state": "kept"} for e in t.kept_exams],
             "subjects": t.subjects, "remove": t.remove, "held": t.held,

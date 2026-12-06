@@ -41,6 +41,12 @@ def page(exam="Internal Test I", subject=None, date=None, questions=(), **more) 
     return reading(("question paper", paper(exam_title=exam, subject_name=subject, date=date, questions=list(questions), **HEAD, **more)))
 
 
+def section_page(section: str, subject=None, questions=CPP, date="10/03/2026") -> dict:
+    """A paper whose semester line prints its class section, "II Sem (Section-B)" ("" prints none)."""
+    head = {**HEAD, "semester": f"II Sem (Section-{section})" if section else HEAD["semester"]}
+    return reading(("question paper", paper(exam_title="Internal Test I", subject_name=subject, date=date, questions=list(questions), **head)))
+
+
 class Desk(unittest.TestCase):
     def before(self, desk, keys):
         return suggest.suggestions(desk, keys, COURSES, subjects_for, {}, worked=False)
@@ -275,6 +281,82 @@ class Copies(Desk):
                                                                    kind="mst1", session="2025-26")])})
         after = self.after(desk, keys)
         self.assertEqual((after["two.pdf#1"]["status"], after["two.pdf#1"]["reason"]), ("skip", "duplicate"))
+
+
+class ClassSections(Desk):
+    """A sitting with a paper per class section: each section's paper is its own place in the sitting."""
+
+    def test_one_sitting_unless_both_sections_are_known_and_differ(self):
+        a, b, none = ("s", "end", "2024-25", "A"), ("s", "end", "2024-25", "B"), ("s", "end", "2024-25", "")
+        self.assertFalse(judge.same_sitting({a}, {b}))
+        self.assertTrue(all(judge.same_sitting({x}, {y}) for x, y in ((a, a), (a, none), (none, b), (none, none))))
+        self.assertFalse(judge.same_sitting({a}, {("s", "mst1", "2024-25", "A")}))
+        self.assertEqual(judge.sitting(("s", "end", "2024-25")), none)  # one given without a section
+        self.assertEqual(judge.Seen(id="x", key="f.pdf#1", source="f.pdf", kind="end", session="2024-25", class_section="B").sittings(),
+                         {("f", "f.pdf", "end", "B"), ("s", "end", "2024-25", "B")})
+
+    def test_a_subject_with_a_section_a_paper_can_be_the_section_b_papers_subject(self):
+        def known(course, sem):  # Numerical Analysis has its Section A paper of MST-1 2025-26 in the manifest
+            return {**known_for(course, sem), "sittings": {"numerical-analysis": {("s", "mst1", "2025-26", "A")}}}
+
+        for section, cands in (("B", ["Numerical Analysis", "Mathematics II"]), ("A", ["Mathematics II"]), ("", ["Mathematics II"])):
+            desk = decisions.Desk(reads={"a.pdf#1": section_page(section, questions=ROOTS)})
+            [t] = judge.tasks(desk, ["a.pdf#1"], self.before(desk, ["a.pdf#1"]), known)
+            self.assertEqual([c.label for c in t["cands"]], cands, section)
+
+    def test_a_decided_section_a_paper_in_the_same_file_leaves_its_subject_a_choice(self):
+        keys = ["a.pdf#1", "a.pdf#2"]
+        for decided, cands in (("A", ["Numerical Analysis", "Mathematics II"]), ("", ["Mathematics II"])):  # no section is a decision too
+            desk = decisions.Desk(reads={"a.pdf#1": section_page("A", subject="NM"), "a.pdf#2": section_page("B", questions=ROOTS)},
+                                  pages={"a.pdf#1": Page(parts=[Part(status="use", course="mtech-it-dual", semester=2, subject="numerical-analysis",
+                                                                     kind="mst1", session="2025-26", class_section=decided)])})
+            [t] = judge.tasks(desk, keys, self.before(desk, keys), known_for)
+            self.assertEqual((t["id"], [c.label for c in t["cands"]]), ("a.pdf#2:0", cands), decided)
+
+    def test_papers_of_two_sections_are_not_one_paper_photographed_twice(self):
+        keys = ["one.pdf#1", "two.pdf#1", "three.pdf#1"]
+        desk = decisions.Desk(reads={"one.pdf#1": section_page("A", subject="Mathematics II"), "two.pdf#1": section_page("B", subject="Mathematics II"),
+                                     "three.pdf#1": section_page("B", subject="Mathematics II")})
+        after = self.after(desk, keys)
+        self.assertEqual([(after[k]["status"], after[k]["class_section"]) for k in keys], [("use", "A"), ("use", "B"), ("skip", "B")])
+        self.assertIn('the same questions as "one.pdf" page 1, which is Section A: another class section\'s paper, so both are kept', after["two.pdf#1"]["notes"])
+        self.assertIn('its questions begin the same way as those of "two.pdf" page 1', after["three.pdf#1"]["notes"][0])  # the B paper twice
+        for a, b in (("B", "B"), ("A", "")):  # the same section, or a section known on one only: one paper twice, as before
+            desk = decisions.Desk(reads={"one.pdf#1": section_page(a, subject="Mathematics II"), "two.pdf#1": section_page(b, subject="Mathematics II")})
+            after = self.after(desk, keys[:2])
+            self.assertEqual((after["two.pdf#1"]["status"], after["two.pdf#1"]["reason"]), ("skip", "duplicate"), (a, b))
+        # a decided page's section counts: the maintainer set Section A on a page that prints none
+        desk = decisions.Desk(reads={"one.pdf#1": section_page("", subject="Mathematics II"), "two.pdf#1": section_page("B", subject="Mathematics II")},
+                              pages={"one.pdf#1": Page(parts=[Part(status="use", course="mtech-it-dual", semester=2, subject="mathematics-ii",
+                                                                   kind="mst1", session="2025-26", class_section="A")])})
+        self.assertEqual(self.after(desk, keys[:2])["two.pdf#1"]["status"], "use")
+
+    def test_later_pages_of_two_sections_papers_that_ask_the_same_are_both_kept(self):
+        keys = ["a.pdf#1", "a.pdf#2", "b.pdf#1", "b.pdf#2", "b.pdf#3"]
+
+        def reads(a: str, b: str) -> dict:  # two papers of one subject: other questions on page 1, the same on page 2
+            more = reading(("question paper", paper(has_header=False, questions=CPP)))
+            return {"a.pdf#1": section_page(a, subject="Mathematics II", questions=ROOTS), "a.pdf#2": more,
+                    "b.pdf#1": section_page(b, subject="Mathematics II", questions=CURVES), "b.pdf#2": more,
+                    "b.pdf#3": reading(("question paper", paper(has_header=False)))}
+
+        after = self.after(decisions.Desk(reads=reads("A", "B")), keys)
+        self.assertEqual([after[k]["status"] for k in keys], ["use"] * 5)
+        self.assertIn('the same questions as "a.pdf" page 2, which is Section A: another class section\'s paper, so both are kept', after["b.pdf#2"]["notes"])
+        # with no section on either: one paper twice, as before, and the page after the copy goes with it
+        after = self.after(decisions.Desk(reads=reads("", "")), keys)
+        self.assertEqual([after[k]["status"] for k in keys], ["use", "use", "use", "skip", "skip"])
+        # decided pages: the maintainer set the sections on papers that print none, and ticked Continues on their second pages
+        first = dict(status="use", course="mtech-it-dual", semester=2, subject="mathematics-ii", kind="mst1", session="2025-26")
+        desk = decisions.Desk(reads=reads("", ""), pages={"a.pdf#1": Page(parts=[Part(**first, class_section="A")]), "a.pdf#2": Page(parts=[Part(status="use", continues=True)]),
+                                                          "b.pdf#1": Page(parts=[Part(**first, class_section="B")]), "b.pdf#2": Page(parts=[Part(status="use", continues=True)])})
+        after = self.after(desk, keys)
+        self.assertEqual([after[k]["status"] for k in keys], ["use"] * 5)
+        # Continues ticked on the second pages before their first pages were decided: they take the sections read
+        desk = decisions.Desk(reads=reads("A", "B"), pages={"a.pdf#2": Page(parts=[Part(status="use", continues=True)]),
+                                                          "b.pdf#2": Page(parts=[Part(status="use", continues=True)])})
+        after = self.after(desk, keys)
+        self.assertEqual([after[k]["status"] for k in keys], ["use"] * 5)
 
 
 if __name__ == "__main__":

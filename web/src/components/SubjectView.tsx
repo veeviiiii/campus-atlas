@@ -5,21 +5,23 @@ import { useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import QuestionCard from "./QuestionCard";
 import UnitMarks from "./UnitMarks";
-import { basedOn, canRank, rankTopics, scoreRule } from "@/lib/likely";
+import { basedOn, canRank, rankTopics, scoreRule, tooFew } from "@/lib/likely";
 import { marksByUnit } from "@/lib/marks";
 import {
   cameBackMap,
+  classSections,
   examHeading,
   examLabels,
   examWhen,
-  inOrder,
   isUndated,
+  papersInOrder,
   papersOf,
   placedQuestions,
   sessionOf,
   sessionsOf,
   setIn,
   subjectExams,
+  withSection,
   type Exam,
 } from "@/lib/papers";
 import { pageImageUrl, pageLabel } from "@/lib/paths";
@@ -28,6 +30,9 @@ import type { Subject } from "@/lib/types";
 
 type Tab = "papers" | "likely" | "marks";
 const NO_YEAR = "no-year"; // the year chip for papers that print no year
+
+/** A paper's React key: its exam id, plus its class section when the sitting had a paper per section. */
+const paperKey = (exam: Exam, section: string | null) => (section ? `${exam.id}:${section}` : exam.id);
 
 /** Print one paper on its own: open it, mark it, and let the print styles (globals.css) hide the rest. */
 function printPaper(button: HTMLElement) {
@@ -71,10 +76,18 @@ export default function SubjectView({ collegeId, exams, subject, semester }: Pro
   const likely = useMemo(() => rankTopics(exams, subject), [exams, subject]);
   const examName = useMemo(() => examLabels(exams), [exams]);
   const examOf = useMemo(() => new Map(placedQuestions(subject).map(({ q }) => [q.id, q.exam])), [subject]);
+  // Question id -> class section, for the questions of a sitting that had a paper per section.
+  const sectionOf = useMemo(
+    () => new Map(placedQuestions(subject).flatMap(({ q }) => (q.class_section ? [[q.id, q.class_section] as const] : []))),
+    [subject],
+  );
   const cameBack = useMemo(() => cameBackMap(exams, subject), [exams, subject]);
   const marks = useMemo(() => marksByUnit(exams, subject), [exams, subject]);
-  // The score counts this subject's own papers, not every exam of the semester.
+  // The score counts this subject's own papers, not every exam of the semester (a sitting's section papers once).
   const own = useMemo(() => subjectExams(exams, subject), [exams, subject]);
+  const sections = useMemo(() => classSections(subject), [subject]);
+  // Oldest first, one per paper: the Likely tab groups a topic's questions under them.
+  const inPaperOrder = useMemo(() => papersInOrder(exams, subject), [exams, subject]);
   const ranked = canRank(exams, subject);
 
   function show(next: Tab, topicId: string | null = null) {
@@ -152,10 +165,10 @@ export default function SubjectView({ collegeId, exams, subject, semester }: Pro
                 </p>
               </div>
             ),
-            <details key={p.exam.id} className="paper" open={i === 0}>
+            <details key={paperKey(p.exam, p.section)} className="paper" open={i === 0}>
               <summary>
                 <span className="paper-title">
-                  {p.exam.name} <em>{examWhen(p.exam)}</em>
+                  {p.exam.name} <em>{withSection(examWhen(p.exam), p.section)}</em>
                   {setIn(p.exam) !== null && <small className="set-in">Sem {setIn(p.exam)} paper</small>}
                 </span>
                 <span className="mono">{p.questions.length} questions</span>
@@ -186,6 +199,7 @@ export default function SubjectView({ collegeId, exams, subject, semester }: Pro
                     collegeId={collegeId}
                     examName={examName}
                     examOf={examOf}
+                    sectionOf={sectionOf}
                     cameBack={cameBack.get(q.id)}
                     topic={{ name: topic.name, onOpen: () => show("likely", topic.id) }}
                   />
@@ -201,12 +215,11 @@ export default function SubjectView({ collegeId, exams, subject, semester }: Pro
         <div key="likely" className="stack fade-in" data-panel="likely">
           {ranked ? (
             <p className="note">
-              {basedOn(own)} {scoreRule(own)}
+              {basedOn(own, sections)} {scoreRule(own, sections)}
             </p>
           ) : (
             <p className="note">
-              Only {own.length} paper{own.length === 1 ? "" : "s"} of this subject so far ({own.map((e) => examName[e.id]).join(", ")}): too few to
-              say which topics are likely. These are the topics asked, unit by unit, with no ranking.{" "}
+              {tooFew(own, inPaperOrder, examName)} These are the topics asked, unit by unit, with no ranking.{" "}
               <Link href="/send/">Send more papers →</Link>
             </p>
           )}
@@ -227,7 +240,7 @@ export default function SubjectView({ collegeId, exams, subject, semester }: Pro
                       <span className="mono">{unit.name}</span>
                     </span>
                     {score != null && (
-                      <span className="score" title={scoreRule(own)}>
+                      <span className="score" title={scoreRule(own, sections)}>
                         <span className="score-label">Likely score</span>
                         <span className="track">
                           <i style={{ width: `${score}%` }} />
@@ -247,13 +260,13 @@ export default function SubjectView({ collegeId, exams, subject, semester }: Pro
                     </span>
                   </summary>
                   <div className="stack" style={{ marginTop: 12 }}>
-                    {inOrder(exams).map((ex) => {
-                      const qs = topic.questions.filter((q) => q.exam === ex.id);
+                    {inPaperOrder.map(({ exam: ex, section }) => {
+                      const qs = topic.questions.filter((q) => q.exam === ex.id && (q.class_section ?? null) === section);
                       if (!qs.length) return null;
                       return (
-                        <section key={ex.id} className="stack">
+                        <section key={paperKey(ex, section)} className="stack">
                           <div className="mono" style={{ color: "var(--lav)" }}>
-                            {examHeading(examName[ex.id], ex)}
+                            {withSection(examHeading(examName[ex.id], ex), section)}
                           </div>
                           {qs.map((q) => (
                             <QuestionCard
@@ -262,6 +275,7 @@ export default function SubjectView({ collegeId, exams, subject, semester }: Pro
                               collegeId={collegeId}
                               examName={examName}
                               examOf={examOf}
+                              sectionOf={sectionOf}
                               cameBack={cameBack.get(q.id)}
                             />
                           ))}

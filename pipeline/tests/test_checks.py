@@ -10,7 +10,7 @@ from unittest import mock
 from PIL import Image
 
 from pipeline import build_pack, contamination, extract
-from pipeline.manifest import PageInfo
+from pipeline.manifest import PageInfo, Paper
 from pipeline.report import RunReport
 
 
@@ -141,6 +141,64 @@ class SameSittingTwice(unittest.TestCase):
             build_pack.main()
         run.assert_called_once()
         pack.assert_called_once()
+
+    def main(self, pages):
+        m = {"files": [{"file": "x.pdf", "exam": "end", "pages": pages}]}
+        with mock.patch.object(build_pack, "load_manifest", lambda path: m), mock.patch.object(build_pack, "run") as run, \
+                mock.patch.object(build_pack, "build_pack") as pack, mock.patch.object(build_pack, "get_provider", side_effect=AssertionError("no model call")), \
+                mock.patch("sys.argv", ["build_pack", "--manifest", "x/manifest.yaml", "--all"]):
+            build_pack.main()
+        return run, pack
+
+    def test_a_paper_per_class_section_runs(self):
+        run, pack = self.main([{"page": 1, "subject": "maths", "class_section": "A"}, {"page": 2, "subject": "maths", "class_section": "B"}])
+        run.assert_called_once()
+        pack.assert_called_once()
+
+    def test_a_bad_class_section_stops_the_run_with_its_reason(self):
+        for pages, why in (
+            ([{"page": 1, "subject": "maths", "class_section": "b"}], "x.pdf page 1: class_section 'b' should be one capital letter"),
+            ([{"page": 1, "subject": "maths", "class_section": "A"}, {"page": 2, "subject": "maths", "class_section": "A"}],
+             "maths has two Section A papers in exam end (x.pdf#p1, and x.pdf#p2)"),
+        ):
+            with self.subTest(why=why), self.assertRaises(SystemExit) as stop:
+                self.main(pages)
+            self.assertIn("Not run: fix the manifest first.", str(stop.exception.code))
+            self.assertIn(why, str(stop.exception.code))
+
+
+class ClassSectionIds(unittest.TestCase):
+    """A sitting's Section A paper keeps the ids a paper with no section has; Section B gets its own."""
+
+    def extract(self, section):
+        reply = json.dumps({"questions": [
+            {"text": "Explain the working of a full adder.", "marks": 5, "position_on_page": "top", "page": 1},
+            {"text": "Draw the truth table of a JK flip-flop.", "marks": 5, "position_on_page": "middle", "page": 1},
+        ]})
+        model = Stand_in(lambda prompt: reply)
+        m = {"subjects": [{"id": "x", "name": "Digital Electronics"}], "exams": [{"id": "end", "name": "End Sem"}]}
+        paper = Paper("x", "end", [PageInfo("e.pdf", "end", 1, "x", 0, False, section)], section)
+        with mock.patch.object(extract, "get_provider", lambda: model):
+            qs = extract.extract_paper(paper, [Path("e_p1.png")], None, m, RunReport(subjects=["x"]))
+        return qs, model.prompts
+
+    def test_ids_and_the_class_section_key(self):
+        plain, prompt = self.extract(None)
+        self.assertEqual([q["id"] for q in plain], ["x-end-q1", "x-end-q2"])
+        self.assertTrue(all("class_section" not in q for q in plain))
+        a, prompt_a = self.extract("A")
+        self.assertEqual([(q["id"], q["class_section"]) for q in a], [("x-end-q1", "A"), ("x-end-q2", "A")])
+        b, prompt_b = self.extract("B")
+        self.assertEqual([(q["id"], q["class_section"]) for q in b], [("x-end-b-q1", "B"), ("x-end-b-q2", "B")])
+        self.assertEqual(list(b[0])[:3], ["id", "exam", "class_section"])
+        self.assertEqual(b[0]["section"], None)  # the part of a paper ("Section A: Short answers") is another field
+        # The extract prompt is a cache key: the class section never changes it.
+        self.assertEqual(prompt, prompt_a)
+        self.assertEqual(prompt, prompt_b)
+
+    def test_extracted_entries_carry_the_class_section_only_when_set(self):
+        self.assertEqual(build_pack.section_of(Paper("x", "end", [], "B")), {"class_section": "B"})
+        self.assertEqual(build_pack.section_of(Paper("x", "end", [])), {})
 
 
 if __name__ == "__main__":
