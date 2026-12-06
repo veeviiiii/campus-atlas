@@ -16,7 +16,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 from pipeline.desk.geometry import SPLITS, TURNS
-from pipeline.manifest import EXAM_KINDS
+from pipeline.manifest import EXAM_KINDS, class_section_problem
 
 FILE = "desk-decisions.json"
 VERSION = 1
@@ -41,6 +41,7 @@ class Part:
     kind: str = ""  # mst1 | mst2 | mst3 | end
     session: str = ""  # "2024-25", or "undated" when the paper prints no year
     rotation: int = 0  # turn of this part after the split, clockwise
+    class_section: str = ""  # "B" when the paper prints "(Section-B)": one class section's paper of its sitting; "" for most
 
 
 @dataclass
@@ -70,6 +71,12 @@ def exam_key(course: str, semester: int | None, session: str, kind: str) -> str:
     return f"{course}/{semester}/{session}/{kind}"
 
 
+def different_sections(a: str | None, b: str | None) -> bool:
+    """Two papers of one subject in one sitting that can both be kept: each has its class section and they
+    differ (Section A and Section B). Any other two would clash (manifest.same_sitting_twice) or be one paper."""
+    return bool(a and b and a != b)
+
+
 def _turn(v, what: str) -> int:
     if v not in TURNS:
         raise ValueError(f"{what}: a turn is 0, 90, 180 or 270, not {v!r}")
@@ -85,9 +92,13 @@ def _part(d: dict, where: str) -> Part:
     if p.semester is not None and (not isinstance(p.semester, int) or p.semester < 1):
         raise ValueError(f"{where}: semester {p.semester!r}")
     p.rotation = _turn(p.rotation, where)
-    for k in ("reason", "note", "course", "subject", "kind", "session"):
+    if p.class_section is None:
+        p.class_section = ""
+    for k in ("reason", "note", "course", "subject", "kind", "session", "class_section"):
         if not isinstance(getattr(p, k), str):
             raise ValueError(f"{where}: {k} must be text")
+    if p.class_section and (why := class_section_problem(p.class_section)):
+        raise ValueError(f"{where}: {why}")
     p.continues = bool(p.continues)
     return p
 
@@ -149,7 +160,7 @@ def save(folder: Path, desk: Desk, only: str = "") -> Path:
 @dataclass
 class Piece:
     """One part in desk order, with `continues` resolved: a continuing part takes its status, course,
-    semester, subject and exam from the part before it that is not skipped."""
+    semester, subject, exam and class section from the part before it that is not skipped."""
 
     key: str  # "<source>#<page>"
     part: int
@@ -169,7 +180,7 @@ class Piece:
         return f"{self.key}:{self.part}"
 
 
-INHERITED = ("status", "reason", "course", "semester", "subject", "kind", "session")
+INHERITED = ("status", "reason", "course", "semester", "subject", "kind", "session", "class_section")
 
 
 def pieces(desk: Desk, page_keys: list[str]) -> list[Piece]:
