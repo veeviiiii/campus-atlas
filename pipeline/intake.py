@@ -18,7 +18,7 @@ import yaml
 from PIL import Image, ImageOps
 
 from pipeline import corrections
-from pipeline.manifest import check_exams, same_sitting_twice
+from pipeline.manifest import check_exams, class_section_problem, same_sitting_twice
 
 ROOT = Path(__file__).resolve().parent.parent
 CATALOG = ROOT / "catalog" / "davv.json"
@@ -69,6 +69,8 @@ subjects:
 
 # Every page of every PDF, once. A paper's second page: {{page: 2, subject: x, continues_previous: true}}
 # Optional: rotation: 180 for an upside-down photo (the model also detects it).
+# A sitting with one paper per class section (it prints "Section-A", "Section-B"): give each paper its
+# letter on its first page, e.g. {{page: 2, subject: x, class_section: B}}. Its other pages inherit it.
 files:
 """
 
@@ -201,27 +203,38 @@ def check(path: Path) -> bool:
             problems.append(f"{f['file']}: page(s) {extra} listed, but the PDF has only {n}")
         if twice:
             problems.append(f"{f['file']}: page(s) {twice} listed twice")
-        prev = None
+        prev, prev_section = None, None  # the page before, and the class section of its paper
         for p in f.get("pages") or []:
             if "skip" in p:  # left out on purpose: it needs its reason, and no subject
                 if not isinstance(p["skip"], str) or not p["skip"].strip():
                     problems.append(f"{f['file']} page {p.get('page')}: skip needs the reason, e.g. skip: \"in the Semester 4 manifest\"")
                 if p.get("subject") is not None:
                     problems.append(f"{f['file']} page {p.get('page')}: skipped, so it takes no subject (remove one of the two)")
-                prev = p
+                prev, prev_section = p, None
                 continue
             if p.get("subject") not in subject_ids:
                 problems.append(f"{f['file']} page {p.get('page')}: subject {p.get('subject')!r} is not one of the subjects above")
-            if p.get("continues_previous") and (prev is None or prev.get("subject") != p.get("subject")):
+            continuing = p.get("continues_previous") and prev is not None and prev.get("subject") == p.get("subject")
+            if p.get("continues_previous") and not continuing:
                 problems.append(f"{f['file']} page {p.get('page')}: continues_previous, but the page before is a different subject")
+            section = p.get("class_section")
+            if why := class_section_problem(section):
+                problems.append(f"{f['file']} page {p.get('page')}: {why}")
+                section = None
+            if continuing and section is None:  # a paper's later pages take the letter of its first page
+                section = prev_section
+            elif continuing and section != prev_section:
+                paper = f"is Section {prev_section}" if prev_section else "has no class_section"
+                problems.append(f"{f['file']} page {p.get('page')}: continues_previous, but says class_section: {section} and its paper "
+                                f"{paper} (give the letter on the first page of a paper only)")
             if p.get("rotation") not in (None, 0, 90, 180, 270):
                 problems.append(f"{f['file']} page {p.get('page')}: rotation must be 0, 90, 180 or 270")
             used_subjects.add(p.get("subject"))
-            prev = p
+            prev, prev_section = p, section
 
     try:
         problems += same_sitting_twice(m)
-    except (KeyError, TypeError):  # a page without its fields: reported above
+    except (KeyError, TypeError, ValueError):  # a page without its fields, or with a bad class_section: reported above
         pass
     for e in sorted(exam_ids - used_exams - {None}):
         problems.append(f"exam {e!r} has no file; delete it if you have no such paper")

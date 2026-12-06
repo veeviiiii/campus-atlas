@@ -88,6 +88,8 @@ def find_repeats(
     pairs = []  # (earlier index, later index, best facet similarity)
     for a, qa in enumerate(questions):
         for b, qb in enumerate(questions):
+            # Only an earlier exam to a later one. Two questions of one exam are never compared: the
+            # Section A and B papers of a sitting share its exam id, so one never "came back" from the other.
             if order[qa["exam"]] >= order[qb["exam"]]:
                 continue
             s = float(sims[np.ix_(owners_arr == a, owners_arr == b)].max())

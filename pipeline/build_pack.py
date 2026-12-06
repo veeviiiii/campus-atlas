@@ -18,7 +18,7 @@ from pathlib import Path
 
 from pipeline.contamination import check_paper
 from pipeline.extract import extract_paper, orient_page, read_header
-from pipeline.manifest import load_manifest, papers, same_sitting_twice, subject_name, work_dir
+from pipeline.manifest import Paper, load_manifest, papers, same_sitting_twice, subject_name, work_dir
 from pipeline.pack import build_pack, pack_path
 from pipeline.quiz import add_quizzes
 from pipeline.providers import CALLS, ROOT, get_provider, light_provider
@@ -32,6 +32,12 @@ def about(items: list[dict], refs: set[str]) -> list[dict]:
     """The report items on these pages. A page_ref is one page or several joined by ", "; match whole
     refs, since "x.pdf#p1" is also the start of "x.pdf#p10"."""
     return [x for x in items if refs & set(str(x.get("page_ref", "")).split(", "))]
+
+
+def section_of(paper: Paper) -> dict:
+    """{"class_section": "B"} for one class section's paper of a sitting; {} for the only paper, so the
+    files of a sitting with one paper stay as they were."""
+    return {"class_section": paper.class_section} if paper.class_section else {}
 
 
 def run(manifest_path: Path, subjects: list[str] | None, workers: int) -> Path:
@@ -56,7 +62,7 @@ def run(manifest_path: Path, subjects: list[str] | None, workers: int) -> Path:
         qs = extract_paper(paper, images, max_marks, m, report)
         page_images = {page.ref: img for page, img in zip(paper.pages, images)}
         kept = check_paper(qs, subject_name(m, paper.subject), page_images, report)
-        report.add("papers", page_ref=paper.ref, subject=paper.subject, exam=paper.exam, questions=len(kept))
+        report.add("papers", page_ref=paper.ref, subject=paper.subject, exam=paper.exam, **section_of(paper), questions=len(kept))
         print(f"  {paper.ref}: {len(qs)} extracted, {len(kept)} kept | calls so far {CALLS.summary()['calls']}", flush=True)
         codes = [h.course_code for h in headers if h and h.course_code]
         return paper, kept, codes
@@ -75,7 +81,7 @@ def run(manifest_path: Path, subjects: list[str] | None, workers: int) -> Path:
             "subject_id": sid,
             "subject_name": subject_name(m, sid),
             "codes_seen": sorted({c for _, _, codes in mine for c in codes}),
-            "papers": [{"exam": p.exam, "page_refs": [pg.ref for pg in p.pages], "questions": qs} for p, qs, _ in mine],
+            "papers": [{"exam": p.exam, **section_of(p), "page_refs": [pg.ref for pg in p.pages], "questions": qs} for p, qs, _ in mine],
             "dropped": about_me(report.dropped),
             "unsure": about_me(report.unsure),
             "disagreements": about_me(report.disagreements),
@@ -100,7 +106,11 @@ def main() -> None:
     if args.stage in ("extract", "all") and not args.all and not args.subjects:
         ap.error("pass --subjects ... or --all")
     if args.stage in ("extract", "pack", "all"):
-        clashes = same_sitting_twice(load_manifest(args.manifest))
+        m = load_manifest(args.manifest)
+        try:
+            clashes = same_sitting_twice(m)
+        except ValueError as e:  # a page with a bad class_section
+            clashes = [str(e)]
         if clashes:  # before any model call: these would cost a run and still end unsure
             sys.exit("Not run: fix the manifest first.\n" + "\n".join(f"- {c}" for c in clashes))
     if args.stage in ("extract", "all"):
