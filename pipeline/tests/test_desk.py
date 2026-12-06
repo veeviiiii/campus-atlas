@@ -236,7 +236,7 @@ class Merge(unittest.TestCase):
         m = yaml.safe_load(out)
         self.assertEqual([e["id"] for e in m["exams"]], ["mst1", "end-2024-25", "mst2-2024-25"])
         self.assertEqual(m["subjects"][-1], {"id": "c-lang", "name": "C: Programming", "aliases": ["C", "yes"]})
-        self.assertEqual(m["files"][-1]["pages"], [{"page": 1, "subject": "c-lang"}, {"page": 2, "subject": "c-lang", "continues_previous": True}])
+        self.assertEqual(m["files"][-1]["pages"], [{"page": 1, "subject": "c-lang", "rotation": 0}, {"page": 2, "subject": "c-lang", "continues_previous": True, "rotation": 0}])
         header = out.split("schema_version")[0]
         self.assertIn('# Held back by the intake desk from "M.Tech Int AIDS 5 year"', header)
         self.assertIn('#   - "b.pdf" page 3: no year', header)
@@ -346,8 +346,9 @@ class Write(unittest.TestCase):
         self.assertEqual({e["id"]: e["date"] for e in m["exams"]}, {"mst1": "2024-09", "end": "2024-12"})
         self.assertEqual([s["id"] for s in m["subjects"]], ["maths", "c-lang"])
         files = {f["file"]: f for f in m["files"]}
-        self.assertEqual(files["bca-sem1_2024-25_mst1.pdf"]["pages"], [{"page": 1, "subject": "maths"}, {"page": 2, "subject": "maths", "continues_previous": True}])
-        self.assertEqual(files["bca-sem1_2024-25_end.pdf"]["pages"], [{"page": 1, "subject": "maths"}, {"page": 2, "subject": "c-lang"}])
+        # rotation 0: the desk's PDFs are already upright, so the pipeline does not ask which way they face
+        self.assertEqual(files["bca-sem1_2024-25_mst1.pdf"]["pages"], [{"page": 1, "subject": "maths", "rotation": 0}, {"page": 2, "subject": "maths", "continues_previous": True, "rotation": 0}])
+        self.assertEqual(files["bca-sem1_2024-25_end.pdf"]["pages"], [{"page": 1, "subject": "maths", "rotation": 0}, {"page": 2, "subject": "c-lang", "rotation": 0}])
         held = (self.sem2 / "manifest.yaml").read_text(encoding="utf-8")
         self.assertTrue(held.splitlines()[1].startswith("# Made by the intake desk"))
         self.assertIn('"tests.pdf" page 3: no test number. physics. 20 marks', held)
@@ -464,7 +465,11 @@ class Write(unittest.TestCase):
         m = yaml.safe_load(text)
         self.assertEqual([e["id"] for e in m["exams"]].count("end-2024-25"), 1)  # not a second End Sem 2024-25
         self.assertIn("end-2024-25", [f["exam"] for f in m["files"] if f["file"] != "bca-sem1_2024-25_end.pdf"])
-        self.assertTrue(results[0]["ok"], results[0]["check"])
+        # The date is fine; the one problem is the second Mathematics End Sem 2024-25 (the manifest's own and
+        # the desk's), which the plan warns about and the check refuses: the pipeline could keep only one.
+        self.assertFalse(results[0]["ok"])
+        self.assertIn("1 problem(s)", results[0]["check"])
+        self.assertIn("maths has two papers in exam end-2024-25", results[0]["check"])
 
     def test_a_date_outside_its_session_is_refused(self):
         desk = self.desk()
@@ -646,7 +651,7 @@ class Server(Write):
         manifest.write_text("schema_version: '1.0'\n", encoding="utf-8")
         slow = [sys.executable, "-c", "import time; print('model: m', flush=True); time.sleep(60)"]
         real = server.Run
-        run = mock.patch.object(server, "Run", lambda rel: real(rel, cmd=slow))  # never the real build_pack
+        run = mock.patch.object(server, "Run", lambda rel, **kw: real(rel, cmd=slow, **kw))  # never the real build_pack
         run.start()
         self.addCleanup(run.stop)
         self.addCleanup(lambda: self.app.run and self.app.run.stop())
@@ -665,6 +670,65 @@ class Server(Write):
         self.assertTrue(r["lines"][-1].startswith("Stopped."))
         status, body = self.request("POST", "/api/run", {"manifest": "data/raw/x/manifest.yaml"})  # free to run again
         self.assertEqual(status, 200, body)
+
+    def test_runs_wait_their_turn(self):
+        """Run pressed during a run queues that manifest: one run at a time, the next starting when one ends."""
+        import sys
+
+        from pipeline.desk import server
+
+        flag = self.root / "a may end"
+        cmds = {  # stand-ins for build_pack; never the real one
+            "data/raw/a/manifest.yaml": [sys.executable, "-c", f"import pathlib, time; print('run a', flush=True)\nfor _ in range(1500):\n    time.sleep(0.02)\n    if pathlib.Path(r'{flag}').exists(): break\nprint('a ends')"],
+            "data/raw/b/manifest.yaml": [sys.executable, "-c", "import sys; print('run b'); sys.exit(3)"],  # fails: the next still runs
+            "data/raw/c/manifest.yaml": [sys.executable, "-c", "import time; print('run c', flush=True); time.sleep(60)"],
+        }
+        for rel in cmds:
+            (self.root / rel).parent.mkdir(parents=True, exist_ok=True)
+            (self.root / rel).write_text("schema_version: '1.0'\n", encoding="utf-8")
+        real = server.Run
+        run = mock.patch.object(server, "Run", lambda rel, **kw: real(rel, cmd=cmds[rel], **kw))
+        run.start()
+        self.addCleanup(run.stop)
+        self.addCleanup(lambda: self.app.stop_run())
+        post = lambda rel: self.request("POST", "/api/run", {"manifest": rel})  # noqa: E731
+        a, b, c = cmds
+        self.assertEqual(json.loads(post(a)[1]), {"started": a, "queue": []})
+        self.wait(lambda: self.app.run.lines[1:])
+        self.assertEqual(json.loads(post(b)[1]), {"queued": b, "queue": [b]})
+        for again in (a, b):
+            status, body = post(again)
+            self.assertNotEqual(status, 200)
+            self.assertIn("already", json.loads(body)["error"])
+        self.assertEqual(json.loads(post(c)[1])["queue"], [b, c])
+        first = json.loads(self.request("GET", "/api/run")[1])
+        self.assertEqual((first["manifest"], first["done"], first["ended"], first["queue"], first["ran"]), (a, False, False, [b, c], []))
+
+        flag.write_text("", encoding="utf-8")  # a ends; b runs and fails; c starts
+        self.wait(lambda: self.app.run.manifest == c and self.app.run.lines[1:])
+        with self.app.lock:  # held by a Write for up to a minute: the log and Stop do not wait for it
+            r = json.loads(self.request("GET", f"/api/run?id={first['id']}&from={first['next']}")[1])
+        self.assertNotEqual(r["id"], first["id"])
+        self.assertEqual((r["manifest"], r["next"], r["done"], r["queue"]), (c, len(self.app.run.lines), False, []))
+        # nothing lost at the hand-overs: the end of a's log, then b's (which ended before the page asked), then c's
+        self.assertEqual([x for x in r["lines"] if not x.startswith("$ ")],
+                         ["a ends", f"── next in the queue: {b} ──", "run b", f"── next in the queue: {c} ──", "run c"])
+        self.assertEqual([(x["manifest"], x["code"], x["stopped"]) for x in r["ran"]], [(a, 0, False), (b, 3, False)])
+        self.assertEqual(json.loads(self.request("GET", f"/api/run?id={r['id']}&from={r['next']}")[1])["lines"], [])
+        unknown = json.loads(self.request("GET", "/api/run?id=0&from=5")[1])  # a reload, or a run of an earlier queue
+        self.assertEqual(unknown["lines"][1:], ["run c"])
+        self.assertTrue(self.app.busy())
+
+        post(a)  # waits behind c
+        self.assertEqual(self.app.queue, [a])
+        with self.app.lock:
+            status, body = self.request("POST", "/api/run/stop", {})
+        self.assertEqual((status, json.loads(body)), (200, {"stopping": True}))
+        self.assertEqual(self.app.queue, [])  # Stop drops the ones waiting too
+        self.wait(lambda: self.app.run.code is not None)
+        r = json.loads(self.request("GET", "/api/run")[1])
+        self.assertEqual((r["manifest"], r["done"], r["stopped"], r["queue"]), (c, True, True, []))
+        self.assertFalse(self.app.busy())
 
     def test_one_file_opens_on_its_own(self):
         status, body = self.request("POST", "/api/open", {"folder": f'"{self.src / "tests.pdf"}"'})  # quotes as Windows copies a path

@@ -12,15 +12,16 @@ Usage:
 
 import argparse
 import json
+import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from pipeline.contamination import check_paper
 from pipeline.extract import extract_paper, orient_page, read_header
-from pipeline.manifest import load_manifest, papers, subject_name, work_dir
+from pipeline.manifest import load_manifest, papers, same_sitting_twice, subject_name, work_dir
 from pipeline.pack import build_pack, pack_path
 from pipeline.quiz import add_quizzes
-from pipeline.providers import CALLS, ROOT, get_provider
+from pipeline.providers import CALLS, ROOT, get_provider, light_provider
 from pipeline.render import render_all
 from pipeline.report import RunReport
 
@@ -38,7 +39,9 @@ def run(manifest_path: Path, subjects: list[str] | None, workers: int) -> Path:
     todo = [p for p in papers(m) if not subjects or p.subject in subjects]
     sids = sorted({p.subject for p in todo})
     report = RunReport(subjects=sids)
-    print(f"model: {get_provider().model} | papers: {len(todo)} | subjects: {', '.join(sids)}", flush=True)
+    main, light = get_provider(), light_provider()
+    models = main.model + (f" (quick checks: {light.model} first)" if light is not main else "")
+    print(f"model: {models} | papers: {len(todo)} | subjects: {', '.join(sids)}", flush=True)
 
     work = work_dir(m)
     render_all(m["_dir"], work / "pages")  # step 1 (cached)
@@ -96,6 +99,10 @@ def main() -> None:
     args = ap.parse_args()
     if args.stage in ("extract", "all") and not args.all and not args.subjects:
         ap.error("pass --subjects ... or --all")
+    if args.stage in ("extract", "pack", "all"):
+        clashes = same_sitting_twice(load_manifest(args.manifest))
+        if clashes:  # before any model call: these would cost a run and still end unsure
+            sys.exit("Not run: fix the manifest first.\n" + "\n".join(f"- {c}" for c in clashes))
     if args.stage in ("extract", "all"):
         run(args.manifest, None if args.all else args.subjects, args.workers)
     if args.stage in ("pack", "all"):

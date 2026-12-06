@@ -132,7 +132,8 @@ def file_lines(f: dict, ind: int) -> list[str]:
     pad = " " * (ind + 2)
     out = [" " * ind + f"- file: {f['file']}" + (f"   # {f['comment']}" if f.get("comment") else ""), pad + f"exam: {f['exam']}", pad + "pages:"]
     for p in f["pages"]:
-        line = pad + f"  - {{page: {p['page']}, subject: {p['subject']}" + (", continues_previous: true" if p["continues"] else "") + "}"
+        # rotation 0: the desk has already turned the page the way the maintainer set, so the pipeline does not ask
+        line = pad + f"  - {{page: {p['page']}, subject: {p['subject']}" + (", continues_previous: true" if p["continues"] else "") + ", rotation: 0}"
         out.append(line + (f"   # {p['comment']}" if p.get("comment") else ""))
     return out
 

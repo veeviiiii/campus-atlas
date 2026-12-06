@@ -51,6 +51,38 @@ class ValidateItems(unittest.TestCase):
         self.assertIn("position_on_page", reasons[3])
 
 
+class TwoSlips(unittest.TestCase):
+    """Two slips behind many re-reads of a page (2-4 minutes each) are read as meant, where nothing is lost."""
+
+    def test_marks_printed_per_part_are_added_up(self):
+        for marks, total in (("1+5", 6), ("2 + 2 + 2", 6), ("2.5+2.5", 5), (" 3+4 ", 7)):
+            good, bad = validate_items([item(marks=marks)], 20, 1)
+            self.assertEqual((bad, good[0].marks), ([], total), marks)
+        for marks in ("1+", "five", "1+five", "1 2"):  # anything else is still refused (and asked again)
+            good, bad = validate_items([item(marks=marks)], 20, 1)
+            self.assertEqual(len(bad), 1, marks)
+
+    def test_parts_given_as_objects_are_their_text(self):
+        parts = [{"text": "Define entropy."}, {"text": "Define enthalpy.", "marks": None, "has_table": False}, "State the second law."]
+        good, bad = validate_items([item(sub_parts=parts)], 20, 1)
+        self.assertEqual(bad, [])
+        self.assertEqual(good[0].sub_parts, ["Define entropy.", "Define enthalpy.", "State the second law."])
+        good, bad = validate_items([item(sub_parts=[{"marks": 2}])], 20, 1)  # no text: still refused
+        self.assertEqual(len(bad), 1)
+
+    def test_a_part_with_marks_or_a_table_of_its_own_is_asked_again(self):
+        # a real first reply: the re-read made each of these parts a question of its own, with its marks and table
+        for part in ({"text": "Draw a scatter plot of the data.", "marks": 4},
+                     {"text": "Find the variance of the data.", "has_table": True, "table_markdown": "| x | f |\n|---|---|\n| 1 | 2 |"}):
+            good, bad = validate_items([item(sub_parts=[part])], 20, 1)
+            self.assertEqual((good, len(bad)), ([], 1), part)
+
+    def test_added_up_marks_are_still_checked_against_the_paper(self):
+        good, bad = validate_items([item(marks="10+15")], 20, 1)
+        self.assertEqual(good, [])
+        self.assertIn("marks 25.0 not plausible", bad[0][1])
+
+
 class Ask(unittest.TestCase):
     def test_valid_first_time(self):
         value, err, retried = ask(FakeProvider('{"rotation": 180}'), "p", [], Orientation, "orient")

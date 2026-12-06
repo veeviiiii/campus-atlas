@@ -205,7 +205,7 @@ class BusyModel(unittest.TestCase):
         made = []
 
         class Slow(Busy):
-            def __init__(self):
+            def __init__(self, timeout_s=providers.REQUEST_TIMEOUT_S):
                 REAL_SLEEP(0.05)  # the real one imports google.genai first
                 super().__init__(down=set())
                 made.append(self)
@@ -228,6 +228,90 @@ class BusyModel(unittest.TestCase):
             p.generate("q1")
         self.assertEqual(p.asked, ["main"])
         self.assertEqual(self.slept, [])
+
+
+class FakeGemini(providers.Provider):
+    """GeminiProvider without the SDK: the models from .env and the timeout it was made with."""
+
+    name = "gemini"
+
+    def __init__(self, timeout_s=providers.REQUEST_TIMEOUT_S):
+        self.model, self.fallback = os.environ.get("MODEL_ID", ""), os.environ.get("FALLBACK_MODEL_ID", "")
+        self.timeout_s = timeout_s
+
+
+class LightChecks(unittest.TestCase):
+    """The quick checks ask the lighter model first, the main model behind it, with a shorter deadline."""
+
+    def env(self, **values):
+        patches = [mock.patch.object(providers, "GeminiProvider", FakeGemini), mock.patch.dict(providers._PROVIDERS, clear=True),
+                   mock.patch.dict(os.environ, {"MODEL_PROVIDER": "gemini", "MODEL_ID": "main", "FALLBACK_MODEL_ID": "spare"})]
+        for p in patches:
+            p.start()
+            self.addCleanup(p.stop)
+        os.environ.pop("LIGHT_MODEL_ID", None)  # patch.dict puts it back afterwards
+        os.environ.update(values)
+
+    def test_the_fallback_is_asked_first_with_the_main_model_behind_it(self):
+        self.env()
+        main, light = providers.get_provider(), providers.light_provider()
+        self.assertEqual((main.model, main.fallback, main.timeout_s), ("main", "spare", providers.REQUEST_TIMEOUT_S))
+        self.assertEqual((light.model, light.fallback, light.timeout_s), ("spare", "main", providers.LIGHT_TIMEOUT_S))
+        self.assertEqual(light.cached_first, ("main", "spare"))  # cached answers read as the main provider reads them
+        self.assertIs(providers.light_provider(), light)  # one, so its failed tries are counted over all calls
+        self.assertEqual(providers.LIGHT_STEPS, ("orient", "header", "contamination"))
+
+    def test_light_model_id_picks_another_model(self):
+        self.env(LIGHT_MODEL_ID="quick")
+        light = providers.light_provider()
+        self.assertEqual((light.model, light.fallback), ("quick", "main"))
+
+    def test_the_main_model_for_everything_when_asked_or_when_there_is_no_other(self):
+        for values in ({"LIGHT_MODEL_ID": "main"}, {"LIGHT_MODEL_ID": ""}, {"FALLBACK_MODEL_ID": ""}):
+            with self.subTest(values):
+                self.env(**values)
+                self.assertIs(providers.light_provider(), providers.get_provider())
+
+    def test_the_desks_model_keeps_its_own_provider(self):
+        self.env()
+        desk = providers.get_provider("flash")
+        self.assertEqual((desk.model, desk.fallback, desk.timeout_s), ("flash", "spare", providers.REQUEST_TIMEOUT_S))
+        self.assertIsNot(desk, providers.light_provider())
+
+
+class Cached(unittest.TestCase):
+    def setUp(self):
+        self.cache = tempfile.TemporaryDirectory()
+        self.addCleanup(self.cache.cleanup)
+        for p in (mock.patch.object(providers, "CACHE_DIR", Path(self.cache.name)), mock.patch.object(providers, "log")):
+            p.start()
+            self.addCleanup(p.stop)
+
+    def test_is_cached_sees_an_answer_of_either_model(self):
+        main = Busy(down=set())
+        self.assertFalse(main.is_cached("q1"))
+        main.generate("q1")
+        self.assertTrue(main.is_cached("q1"))
+        self.assertFalse(main.is_cached("q2"))
+        light = Busy(down=set(), model="spare", fallback="main")  # the light provider: models the other way round
+        self.assertTrue(light.is_cached("q1"))
+        light.generate("q1")
+        self.assertEqual(light.asked, [])  # answered from the main model's cached answer
+        self.assertFalse(Busy(down=set(), model="other", fallback="").is_cached("q1"))
+
+    def test_the_quick_checks_keep_the_answer_a_pack_was_built_with(self):
+        Busy(down=set()).generate("q1")  # the main model's answer, which the pack on the site used
+        Busy(down=set(), model="spare", fallback="").generate("q1")  # and an answer of the other model too
+        Busy(down=set(), model="spare", fallback="").generate("q2")  # only the other model answered this one
+        light = Busy(down=set(), model="spare", fallback="main")
+        self.assertEqual(light.generate("q1"), '{"from": "spare"}')  # read in the order models are asked: the pack would change
+        light.cached_first = ("main", "spare")  # as light_provider() sets it
+        self.assertEqual((light.generate("q1"), light.generate("q2")), ('{"from": "main"}', '{"from": "spare"}'))
+        self.assertEqual(light.asked, [])
+        quick = Busy(down=set(), model="quick", fallback="main")  # LIGHT_MODEL_ID set to a third model
+        quick.cached_first = ("main", "spare")
+        self.assertTrue(quick.is_cached("q2"))
+        self.assertEqual((quick.generate("q2"), quick.generate("q3"), quick.asked), ('{"from": "spare"}', '{"from": "quick"}', ["quick"]))
 
 
 if __name__ == "__main__":

@@ -56,8 +56,10 @@ class IntakeTest(unittest.TestCase):
         m["subjects"] = [{"id": "maths", "name": "Mathematics", "aliases": []}]
         for f in m["files"]:
             f["exam"] = "end"
-            for p in f["pages"]:
+            for k, p in enumerate(f["pages"]):
                 p["subject"] = "maths"
+                if k:  # one paper: two papers of one subject in one exam are refused
+                    p["continues_previous"] = True
         m.update(changes)
         manifest.write_text(yaml.safe_dump(m, sort_keys=False), encoding="utf-8")
 
@@ -146,6 +148,25 @@ class NewAndCheck(IntakeTest):
         for problem in ("[2, 3] not listed", "[4] listed, but the PDF has only 3", "[1] listed twice", "'physics' is not one of the subjects", "continues_previous", "rotation must be"):
             self.assertIn(problem, printed)
 
+    def test_two_papers_of_a_subject_in_one_exam_are_refused(self):
+        # Section A and Section B of one sitting: their question ids would be the same, so no topic
+        # grouping could work. Found by the check, before a run spends its model calls on them.
+        quiet(intake.new, "bca", 1)
+        make_pdf(self.folder / "bca-sem1_2025-26_end.pdf", 2)
+        quiet(intake.new, "bca", 1)
+        manifest = self.folder / "manifest.yaml"
+        self.fill(manifest)
+        m = yaml.safe_load(manifest.read_text(encoding="utf-8"))
+        m["files"][0]["pages"][1] = {"page": 2, "subject": "maths"}
+        manifest.write_text(yaml.safe_dump(m), encoding="utf-8")
+        ok, printed = quiet(intake.check, manifest)
+        self.assertFalse(ok)
+        self.assertIn("maths has two papers in exam end (bca-sem1_2025-26_end.pdf#p1, and bca-sem1_2025-26_end.pdf#p2)", printed)
+        m["files"][0]["pages"][1] = {"page": 2, "skip": "Section B of the same sitting"}
+        manifest.write_text(yaml.safe_dump(m), encoding="utf-8")
+        ok, printed = quiet(intake.check, manifest)
+        self.assertTrue(ok, printed)
+
     def test_a_skipped_page_needs_its_reason_and_no_subject(self):
         quiet(intake.new, "bca", 1)
         make_pdf(self.folder / "bca-sem1_2025-26_end.pdf", 3)
@@ -153,7 +174,9 @@ class NewAndCheck(IntakeTest):
         manifest = self.folder / "manifest.yaml"
         self.fill(manifest)
         m = yaml.safe_load(manifest.read_text(encoding="utf-8"))
+        m["subjects"].append({"id": "physics", "name": "Physics", "aliases": []})
         m["files"][0]["pages"][1] = {"page": 2, "skip": "in the Semester 4 manifest"}
+        m["files"][0]["pages"][2] = {"page": 3, "subject": "physics"}
         manifest.write_text(yaml.safe_dump(m), encoding="utf-8")
         ok, printed = quiet(intake.check, manifest)
         self.assertTrue(ok, printed)  # listed, so not "not listed"

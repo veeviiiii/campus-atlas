@@ -13,8 +13,13 @@ two tries per call before the fallback is asked. When REST_AFTER of its tries in
 calls that follow ask the fallback first for REST_S seconds (twice as long each time it keeps failing,
 up to MAX_REST_S), so a model that is down does not hold up every call; its next answer ends that.
 
+The quick checks (which way a page faces, its printed header, bleed-through: LIGHT_STEPS) ask the
+lighter model first: LIGHT_MODEL_ID, or FALLBACK_MODEL_ID when that is not set, with MODEL_ID behind it,
+and give up on a try sooner (LIGHT_TIMEOUT_S). Setting LIGHT_MODEL_ID to MODEL_ID asks MODEL_ID for
+everything. Reading the questions and grouping them always ask MODEL_ID first.
+
 The intake desk may read pages with another model (DESK_MODEL_ID in .env) to pre-fill fields the
-maintainer then confirms; packs are always built with MODEL_ID.
+maintainer then confirms; packs are always built with MODEL_ID (and the light model for the quick checks).
 """
 
 import base64
@@ -44,6 +49,9 @@ REST_S, MAX_REST_S = 120, 600  # how long the calls that follow then ask the fal
 RETRY_TEMPERATURE = 0.5  # at temperature 0 a prompt that sends the model into endless thinking does so every time
 REQUEST_TIMEOUT_S = 600  # the Gemini SDK also sends this as the server's deadline (X-Server-Timeout); the biggest
 # groupings, thinking included, ran past 240 s when the API was busy and were cut off with 504 every time
+LIGHT_TIMEOUT_S = 180  # a quick check answers in 10-60 s (the 31B's page reads: 9 in 10 within 153 s); a try
+# that hangs gives way to the other model after 3 min, not 10
+LIGHT_STEPS = ("orient", "header", "contamination")  # asked of light_provider(); recorded in the pack
 RETRYABLE = ("429", "500", "502", "503", "504", "RESOURCE_EXHAUSTED", "UNAVAILABLE", "INTERNAL", "timeout", "Timeout", "Connect", "RemoteProtocolError")  # ConnectError, ConnectionError; a stream cut off
 
 
@@ -116,6 +124,7 @@ class Provider:
     name = "base"
     model = ""
     fallback = ""  # optional second open-weight model, used only when `model` keeps failing
+    cached_first: tuple[str, ...] = ()  # models whose cached answers are read before `model`'s (see light_provider)
     _lock = threading.Lock()  # the pipeline's calls run in several threads at once
     _failures = 0  # tries of `model` that failed in a row, over all calls
     _rest_until = 0.0  # time.monotonic() until which `fallback` is asked first: `model` kept failing
@@ -150,18 +159,26 @@ class Provider:
         if rested:
             log(f"    {self.model} answers again: asking it first")
 
+    def _cache_files(self, prompt: str, imgs: list[bytes]) -> dict[str, Path]:
+        """Where each model's answer to this prompt and these images is cached, in the order they are read."""
+        img_digest = b"".join(hashlib.sha256(b).digest() for b in imgs)
+        return {
+            m: CACHE_DIR / f"{hashlib.sha256(json.dumps([self.name, m, prompt]).encode() + img_digest).hexdigest()}.json"
+            for m in dict.fromkeys((*self.cached_first, self.model, self.fallback)) if m
+        }
+
+    def is_cached(self, prompt: str, images: list[Path | Image.Image] | None = None) -> bool:
+        """True when generate() would answer from the cache (some model already answered this)."""
+        return any(f.is_file() for f in self._cache_files(prompt, [_image_bytes(i) for i in images or []]).values())
+
     def generate(self, prompt: str, images: list[Path | Image.Image] | None = None, step: str = "") -> str:
         """Send a prompt (+ page images) and return the raw text reply. Cached and logged.
 
         Raises RuntimeError if the primary and the fallback model both keep failing.
         """
         imgs = [_image_bytes(i) for i in images or []]
-        img_digest = b"".join(hashlib.sha256(b).digest() for b in imgs)
-        models = [m for m in (self.model, self.fallback) if m]
-        cache_files = {
-            m: CACHE_DIR / f"{hashlib.sha256(json.dumps([self.name, m, prompt]).encode() + img_digest).hexdigest()}.json"
-            for m in models
-        }
+        cache_files = self._cache_files(prompt, imgs)
+        models = list(cache_files)
         # Any model's cached answer first, so re-runs are repeatable and need no live call.
         for model in models:
             try:
@@ -208,7 +225,7 @@ class Provider:
 class GeminiProvider(Provider):
     name = "gemini"
 
-    def __init__(self) -> None:
+    def __init__(self, timeout_s: int = REQUEST_TIMEOUT_S) -> None:
         from google import genai
 
         from google.genai import types
@@ -218,7 +235,7 @@ class GeminiProvider(Provider):
         if not self.model:
             raise RuntimeError("MODEL_ID is not set in .env (pick it from the Google AI Studio model list)")
         self.client = genai.Client(
-            api_key=os.environ["GEMINI_API_KEY"], http_options=types.HttpOptions(timeout=REQUEST_TIMEOUT_S * 1000)
+            api_key=os.environ["GEMINI_API_KEY"], http_options=types.HttpOptions(timeout=timeout_s * 1000)
         )
 
     def _generate(self, prompt: str, images: list[bytes], model: str, temperature: float) -> str:
@@ -238,14 +255,14 @@ class GeminiProvider(Provider):
 class OpenAICompatibleProvider(Provider):
     name = "openai_compatible"
 
-    def __init__(self) -> None:
+    def __init__(self, timeout_s: int = REQUEST_TIMEOUT_S) -> None:
         from openai import OpenAI
 
         self.model = os.environ.get("OPENAI_MODEL", "gemma4:e4b")
         self.client = OpenAI(
             base_url=os.environ.get("OPENAI_BASE_URL", "http://localhost:11434/v1"),
             api_key=os.environ.get("OPENAI_API_KEY", "ollama"),
-            timeout=REQUEST_TIMEOUT_S,
+            timeout=timeout_s,
         )
 
     def _generate(self, prompt: str, images: list[bytes], model: str, temperature: float) -> str:
@@ -259,22 +276,45 @@ class OpenAICompatibleProvider(Provider):
         return resp.choices[0].message.content or ""
 
 
-_PROVIDERS: dict[str, Provider] = {}
+_PROVIDERS: dict[tuple, Provider] = {}
 _PROVIDERS_LOCK = threading.Lock()
 
 
-def get_provider(model: str = "") -> Provider:
+def get_provider(model: str = "", fallback: str | None = None, timeout_s: int = REQUEST_TIMEOUT_S) -> Provider:
     """The provider set in .env. With `model`: one that asks that model first, then FALLBACK_MODEL_ID
-    (the intake desk's DESK_MODEL_ID). One per model, even when threads ask at once: it counts the
-    model's failed tries over all calls."""
+    (the intake desk's DESK_MODEL_ID), or `fallback` when given. One per setting, even when threads ask
+    at once: it counts the model's failed tries over all calls."""
+    key = (model, fallback, timeout_s)
     with _PROVIDERS_LOCK:
-        if model not in _PROVIDERS:
+        if key not in _PROVIDERS:
             kind = os.environ.get("MODEL_PROVIDER", "gemini")
-            p = {"gemini": GeminiProvider, "openai_compatible": OpenAICompatibleProvider}[kind]()
+            p = {"gemini": GeminiProvider, "openai_compatible": OpenAICompatibleProvider}[kind](timeout_s)
             if model:
                 p.model = model
-            _PROVIDERS[model] = p
-        return _PROVIDERS[model]
+            if fallback is not None:
+                p.fallback = fallback
+            _PROVIDERS[key] = p
+        return _PROVIDERS[key]
+
+
+def light_provider() -> Provider:
+    """For the quick checks (LIGHT_STEPS): LIGHT_MODEL_ID first (FALLBACK_MODEL_ID when not set), then
+    MODEL_ID, LIGHT_TIMEOUT_S a try. The main provider when there is no lighter model to ask.
+
+    Why: on the Gemini API the 31B failed 4 of 5 tries for weeks while the 26B MoE answered 3x faster
+    and rarely failed; most calls of a run are these checks (5 Dec: 37 of 44 answers).
+
+    Cached answers are still read in the main provider's order (MODEL_ID's, then FALLBACK_MODEL_ID's), as
+    before these checks had a model of their own: where both models answered, a pack built again from the
+    cache keeps the answer it was built with."""
+    main = get_provider()
+    light = os.environ.get("LIGHT_MODEL_ID")
+    light = main.fallback if light is None else light.strip()
+    if not light or light == main.model:
+        return main
+    p = get_provider(light, fallback=main.model, timeout_s=LIGHT_TIMEOUT_S)
+    p.cached_first = (main.model, main.fallback)
+    return p
 
 
 if __name__ == "__main__":

@@ -13,6 +13,7 @@ from pydantic import BaseModel, Field, ValidationError, field_validator
 from pipeline.providers import Provider
 
 MIN_TEXT_LEN = 8
+MARKS_SUM = re.compile(r"\s*\d+(\.\d+)?(\s*\+\s*\d+(\.\d+)?)+\s*")  # "1+5", "2 + 2 + 2", "2.5+2.5"
 
 RETRY_SUFFIX = (
     "\n\nYour previous reply was not valid: {error}\n"
@@ -55,6 +56,28 @@ class Question(BaseModel):
             raise ValueError(f"text too short ({len(v)} chars)")
         return v
 
+    # Two slips behind many re-reads of a page (each re-read costs 2-4 minutes), fixed here only where
+    # nothing is lost: marks added up, and a part object that is nothing but its text. A part with marks
+    # or a table of its own is left as it is: the re-read splits such parts into questions of their own.
+    @field_validator("marks", mode="before")
+    @classmethod
+    def marks_added_up(cls, v: Any) -> Any:
+        """Marks printed per part, "1+5" or "2 + 2 + 2", are the item's marks added up."""
+        if isinstance(v, str) and MARKS_SUM.fullmatch(v):
+            return sum(float(x) for x in v.split("+"))
+        return v
+
+    @field_validator("sub_parts", mode="before")
+    @classmethod
+    def parts_as_text(cls, v: Any) -> Any:
+        """A part given as {"text": ...} (its other fields empty) is its text."""
+        def only_text(x: Any) -> bool:
+            return isinstance(x, dict) and isinstance(x.get("text"), str) and not any(w for k, w in x.items() if k != "text")
+
+        if isinstance(v, list):
+            return [x["text"] if only_text(x) else x for x in v]
+        return v
+
 
 class Extraction(BaseModel):
     questions: list[dict[str, Any]]  # each item is checked separately with Question
@@ -64,6 +87,14 @@ class Belongs(BaseModel):
     on_main_paper: bool
     likely_subject: str | None = None
     reason: str = ""
+
+
+class ItemBelongs(Belongs):
+    n: int  # which of the page's numbered questions
+
+
+class PageBelongs(BaseModel):
+    items: list[ItemBelongs]
 
 
 M = TypeVar("M", bound=BaseModel)
