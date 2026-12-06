@@ -257,6 +257,7 @@ class LightChecks(unittest.TestCase):
         main, light = providers.get_provider(), providers.light_provider()
         self.assertEqual((main.model, main.fallback, main.timeout_s), ("main", "spare", providers.REQUEST_TIMEOUT_S))
         self.assertEqual((light.model, light.fallback, light.timeout_s), ("spare", "main", providers.LIGHT_TIMEOUT_S))
+        self.assertEqual(light.cached_first, ("main", "spare"))  # cached answers read as the main provider reads them
         self.assertIs(providers.light_provider(), light)  # one, so its failed tries are counted over all calls
         self.assertEqual(providers.LIGHT_STEPS, ("orient", "header", "contamination"))
 
@@ -297,6 +298,20 @@ class Cached(unittest.TestCase):
         light.generate("q1")
         self.assertEqual(light.asked, [])  # answered from the main model's cached answer
         self.assertFalse(Busy(down=set(), model="other", fallback="").is_cached("q1"))
+
+    def test_the_quick_checks_keep_the_answer_a_pack_was_built_with(self):
+        Busy(down=set()).generate("q1")  # the main model's answer, which the pack on the site used
+        Busy(down=set(), model="spare", fallback="").generate("q1")  # and an answer of the other model too
+        Busy(down=set(), model="spare", fallback="").generate("q2")  # only the other model answered this one
+        light = Busy(down=set(), model="spare", fallback="main")
+        self.assertEqual(light.generate("q1"), '{"from": "spare"}')  # read in the order models are asked: the pack would change
+        light.cached_first = ("main", "spare")  # as light_provider() sets it
+        self.assertEqual((light.generate("q1"), light.generate("q2")), ('{"from": "main"}', '{"from": "spare"}'))
+        self.assertEqual(light.asked, [])
+        quick = Busy(down=set(), model="quick", fallback="main")  # LIGHT_MODEL_ID set to a third model
+        quick.cached_first = ("main", "spare")
+        self.assertTrue(quick.is_cached("q2"))
+        self.assertEqual((quick.generate("q2"), quick.generate("q3"), quick.asked), ('{"from": "spare"}', '{"from": "quick"}', ["quick"]))
 
 
 if __name__ == "__main__":

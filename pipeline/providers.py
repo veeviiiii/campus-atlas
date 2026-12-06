@@ -124,6 +124,7 @@ class Provider:
     name = "base"
     model = ""
     fallback = ""  # optional second open-weight model, used only when `model` keeps failing
+    cached_first: tuple[str, ...] = ()  # models whose cached answers are read before `model`'s (see light_provider)
     _lock = threading.Lock()  # the pipeline's calls run in several threads at once
     _failures = 0  # tries of `model` that failed in a row, over all calls
     _rest_until = 0.0  # time.monotonic() until which `fallback` is asked first: `model` kept failing
@@ -159,11 +160,11 @@ class Provider:
             log(f"    {self.model} answers again: asking it first")
 
     def _cache_files(self, prompt: str, imgs: list[bytes]) -> dict[str, Path]:
-        """Where each model's answer to this prompt and these images is cached."""
+        """Where each model's answer to this prompt and these images is cached, in the order they are read."""
         img_digest = b"".join(hashlib.sha256(b).digest() for b in imgs)
         return {
             m: CACHE_DIR / f"{hashlib.sha256(json.dumps([self.name, m, prompt]).encode() + img_digest).hexdigest()}.json"
-            for m in (self.model, self.fallback) if m
+            for m in dict.fromkeys((*self.cached_first, self.model, self.fallback)) if m
         }
 
     def is_cached(self, prompt: str, images: list[Path | Image.Image] | None = None) -> bool:
@@ -301,13 +302,19 @@ def light_provider() -> Provider:
     MODEL_ID, LIGHT_TIMEOUT_S a try. The main provider when there is no lighter model to ask.
 
     Why: on the Gemini API the 31B failed 4 of 5 tries for weeks while the 26B MoE answered 3x faster
-    and rarely failed; most calls of a run are these checks (5 Dec: 37 of 44 answers)."""
+    and rarely failed; most calls of a run are these checks (5 Dec: 37 of 44 answers).
+
+    Cached answers are still read in the main provider's order (MODEL_ID's, then FALLBACK_MODEL_ID's), as
+    before these checks had a model of their own: where both models answered, a pack built again from the
+    cache keeps the answer it was built with."""
     main = get_provider()
     light = os.environ.get("LIGHT_MODEL_ID")
     light = main.fallback if light is None else light.strip()
     if not light or light == main.model:
         return main
-    return get_provider(light, fallback=main.model, timeout_s=LIGHT_TIMEOUT_S)
+    p = get_provider(light, fallback=main.model, timeout_s=LIGHT_TIMEOUT_S)
+    p.cached_first = (main.model, main.fallback)
+    return p
 
 
 if __name__ == "__main__":

@@ -1214,7 +1214,8 @@ function updateSteps() {
   if (!S.info || !S.state) return;
   const todo = S.pieces.filter((p) => p.d.status === "todo").length, total = S.pieces.length;
   const waiting = waitingPages().length, r = S.read || {}, canRead = !S.info.reader.problem;
-  const run = S.run && S.run.last, running = !!S.run && !(run && run.done), ran = !!run && run.done && run.code === 0;
+  const run = S.run && S.run.last, running = !!S.run && !(run && run.done);
+  const runs = run && run.done ? [...(run.ran || []), run] : [], failed = runs.filter((x) => x.code !== 0).length, ran = runs.length > 0 && !failed; // every run of the queue
   const unread = pageKeys().filter((k) => undecided(k) && !S.sugs[k]).length;
   const s = (n) => (n === 1 ? "" : "s");
   const sure = waiting ? surePages().length : 0;
@@ -1227,6 +1228,7 @@ function updateSteps() {
   else if (todo) next = ["check", `${todo} left to decide: use, skip or held back.`, ["Next page to do", "todo"]];
   else if (!S.writtenFresh) next = ["write", "Every page is decided. Write the PDFs and manifests: you see what will be written first.", ["Write…", "write"]];
   else if (running) next = ["run", "The pipeline is running.", ["Show it", "run"]];
+  else if (failed && runs.length > 1) next = ["run", `${failed} of the ${runs.length} runs did not finish: their logs are in step 5.`, ["Show it", "run"]];
   else if (!ran) next = ["run", "Written. Run the pipeline to turn the papers into the pack the site shows.", ["Run…", "run"]];
   else next = ["run", "Done: the pipeline finished. Its report is in step 5.", null];
 
@@ -1237,7 +1239,7 @@ function updateSteps() {
   $("#sub-open").textContent = `${S.info.sources.length} file${s(S.info.sources.length)} · ${pages} page${s(pages)}`;
   $("#progress").textContent = `${total - todo} of ${total} decided`;
   $("#sub-write").textContent = S.writtenFresh ? `${S.written.length} manifest${s(S.written.length)} written` : S.written.length ? "changed: write again" : "not yet";
-  $("#sub-run").textContent = running ? "running…" : run && run.done ? (ran ? "finished" : run.stopped ? "stopped" : "stopped with an error") : "not yet";
+  $("#sub-run").textContent = running ? "running…" : runs.length ? (ran ? "finished" : runs.length > 1 && run.code === 0 ? `${failed} of ${runs.length} did not finish` : run.stopped ? "stopped" : "stopped with an error") : "not yet";
   $("#next-text").textContent = next[1];
   const go = $("#next-go");
   go.hidden = !next[2];
@@ -1578,8 +1580,7 @@ async function pollRun() {
     if (box) box.insertAdjacentHTML("beforeend", `<p class="error">${esc(e.message)}</p>`);
     return;
   }
-  if (S.run.id && r.id && r.id !== S.run.id) S.run.text += `\n── next in the queue: ${r.manifest} ──\n`; // its lines come from its start
-  S.run.id = r.id;
+  S.run.id = r.id; // when the queue moved on, `lines` holds the rest of the last run's log and a line naming the next
   S.run.next = r.next;
   S.run.text += r.lines.map((l) => l + "\n").join("");
   S.run.last = r;

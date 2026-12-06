@@ -51,7 +51,9 @@ photos), the pipeline found, without any of this being hard-coded:
 - **Gemma 4** (open weights, Apache-2.0) does all the reading and judging: page orientation, header
   reading, question extraction (LaTeX for maths, markdown for tables), the bleed-through check,
   grouping questions into units and topics, and judging borderline repeats.
-  We use `gemma-4-31b-it`, falling back to `gemma-4-26b-a4b-it` when the API is overloaded.
+  We use `gemma-4-31b-it` to read and group the questions and the faster `gemma-4-26b-a4b-it` for
+  the quick checks (orientation, header, bleed-through); each is the other's fallback when the API is
+  overloaded.
 - **An open embedding model** (`all-MiniLM-L6-v2`, runs locally) finds repeated questions.
 - **No proprietary API needed:** set `MODEL_PROVIDER=openai_compatible` and the same pipeline runs on
   Ollama on your laptop, or on a DigitalOcean GPU Droplet.

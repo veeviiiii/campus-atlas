@@ -52,7 +52,7 @@ class ValidateItems(unittest.TestCase):
 
 
 class TwoSlips(unittest.TestCase):
-    """The two slips behind almost every re-read of a page (2-4 minutes each) are read as meant."""
+    """Two slips behind many re-reads of a page (2-4 minutes each) are read as meant, where nothing is lost."""
 
     def test_marks_printed_per_part_are_added_up(self):
         for marks, total in (("1+5", 6), ("2 + 2 + 2", 6), ("2.5+2.5", 5), (" 3+4 ", 7)):
@@ -63,11 +63,19 @@ class TwoSlips(unittest.TestCase):
             self.assertEqual(len(bad), 1, marks)
 
     def test_parts_given_as_objects_are_their_text(self):
-        good, bad = validate_items([item(sub_parts=[{"text": "Define entropy.", "marks": 2}, "State the second law."])], 20, 1)
+        parts = [{"text": "Define entropy."}, {"text": "Define enthalpy.", "marks": None, "has_table": False}, "State the second law."]
+        good, bad = validate_items([item(sub_parts=parts)], 20, 1)
         self.assertEqual(bad, [])
-        self.assertEqual(good[0].sub_parts, ["Define entropy.", "State the second law."])
+        self.assertEqual(good[0].sub_parts, ["Define entropy.", "Define enthalpy.", "State the second law."])
         good, bad = validate_items([item(sub_parts=[{"marks": 2}])], 20, 1)  # no text: still refused
         self.assertEqual(len(bad), 1)
+
+    def test_a_part_with_marks_or_a_table_of_its_own_is_asked_again(self):
+        # a real first reply: the re-read made each of these parts a question of its own, with its marks and table
+        for part in ({"text": "Draw a scatter plot of the data.", "marks": 4},
+                     {"text": "Find the variance of the data.", "has_table": True, "table_markdown": "| x | f |\n|---|---|\n| 1 | 2 |"}):
+            good, bad = validate_items([item(sub_parts=[part])], 20, 1)
+            self.assertEqual((good, len(bad)), ([], 1), part)
 
     def test_added_up_marks_are_still_checked_against_the_paper(self):
         good, bad = validate_items([item(marks="10+15")], 20, 1)

@@ -679,7 +679,7 @@ class Server(Write):
 
         flag = self.root / "a may end"
         cmds = {  # stand-ins for build_pack; never the real one
-            "data/raw/a/manifest.yaml": [sys.executable, "-c", f"import pathlib, time; print('run a', flush=True)\nfor _ in range(1500):\n    time.sleep(0.02)\n    if pathlib.Path(r'{flag}').exists(): break"],
+            "data/raw/a/manifest.yaml": [sys.executable, "-c", f"import pathlib, time; print('run a', flush=True)\nfor _ in range(1500):\n    time.sleep(0.02)\n    if pathlib.Path(r'{flag}').exists(): break\nprint('a ends')"],
             "data/raw/b/manifest.yaml": [sys.executable, "-c", "import sys; print('run b'); sys.exit(3)"],  # fails: the next still runs
             "data/raw/c/manifest.yaml": [sys.executable, "-c", "import time; print('run c', flush=True); time.sleep(60)"],
         }
@@ -706,15 +706,23 @@ class Server(Write):
 
         flag.write_text("", encoding="utf-8")  # a ends; b runs and fails; c starts
         self.wait(lambda: self.app.run.manifest == c and self.app.run.lines[1:])
-        r = json.loads(self.request("GET", f"/api/run?id={first['id']}&from={first['next']}")[1])
+        with self.app.lock:  # held by a Write for up to a minute: the log and Stop do not wait for it
+            r = json.loads(self.request("GET", f"/api/run?id={first['id']}&from={first['next']}")[1])
         self.assertNotEqual(r["id"], first["id"])
-        self.assertEqual((r["manifest"], r["lines"][1:], r["done"], r["queue"]), (c, ["run c"], False, []))  # c's lines from its start
+        self.assertEqual((r["manifest"], r["next"], r["done"], r["queue"]), (c, len(self.app.run.lines), False, []))
+        # nothing lost at the hand-overs: the end of a's log, then b's (which ended before the page asked), then c's
+        self.assertEqual([x for x in r["lines"] if not x.startswith("$ ")],
+                         ["a ends", f"── next in the queue: {b} ──", "run b", f"── next in the queue: {c} ──", "run c"])
         self.assertEqual([(x["manifest"], x["code"], x["stopped"]) for x in r["ran"]], [(a, 0, False), (b, 3, False)])
+        self.assertEqual(json.loads(self.request("GET", f"/api/run?id={r['id']}&from={r['next']}")[1])["lines"], [])
+        unknown = json.loads(self.request("GET", "/api/run?id=0&from=5")[1])  # a reload, or a run of an earlier queue
+        self.assertEqual(unknown["lines"][1:], ["run c"])
         self.assertTrue(self.app.busy())
 
         post(a)  # waits behind c
         self.assertEqual(self.app.queue, [a])
-        status, body = self.request("POST", "/api/run/stop", {})
+        with self.app.lock:
+            status, body = self.request("POST", "/api/run/stop", {})
         self.assertEqual((status, json.loads(body)), (200, {"stopping": True}))
         self.assertEqual(self.app.queue, [])  # Stop drops the ones waiting too
         self.wait(lambda: self.app.run.code is not None)

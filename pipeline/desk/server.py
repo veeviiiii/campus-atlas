@@ -173,9 +173,11 @@ class App:
         self.desk = decisions.Desk()
         self.previews: OrderedDict = OrderedDict()  # (src, page) -> preview image (the editor's, large)
         self.smalls: dict = {}  # (src, page) -> the small picture as JPEG bytes
+        self.run_lock = threading.RLock()  # run, queue, ran, ended: not `lock`, which a Write holds for a minute
         self.run: Run | None = None
         self.queue: list[str] = []  # manifests to run once the current run ends, in order
         self.ran: list[dict] = []  # runs of this queue that have ended: {id, manifest, code, stopped, report}
+        self.ended: dict[int, Run] = {}  # the same runs by id, with their logs: the page may not have all of one yet
         self.gen = 0  # which open this is: readings that finish after another open are dropped
         self.reader: reader.Reader | None = None
         self.dupes: dict[str, dict] = {}
@@ -192,28 +194,29 @@ class App:
     def start_run(self, rel: str) -> dict:
         """Run the pipeline on a manifest now, or after the runs before it: one run at a time, since two at
         once would both wait on the same busy model and each count its failures on its own."""
-        with self.lock:
+        with self.run_lock:
             if self.run and self.run.code is None:
                 if rel == self.run.manifest or rel in self.queue:
                     raise ValueError(f"{rel} is already {'running' if rel == self.run.manifest else 'waiting to run'}")
                 self.queue.append(rel)
                 return {"queued": rel, "queue": list(self.queue)}
-            self.ran = []
+            self.ran, self.ended = [], {}
             self.run = Run(rel, on_end=self._run_ended)
             return {"started": rel, "queue": []}
 
     def _run_ended(self, run: "Run") -> None:
         """The next manifest waiting starts, whether this run finished or failed; Stop empties the queue first."""
-        with self.lock:
+        with self.run_lock:
             if run is not self.run:
                 return
+            self.ended[run.id] = run
             self.ran.append({"id": run.id, "manifest": run.manifest, "code": run.code, "stopped": run.stopped, "report": run.report()})
             if self.queue and not run.stopped:
                 self.run = Run(self.queue.pop(0), on_end=self._run_ended)
 
     def stop_run(self) -> bool:
         """Stop: the waiting manifests are dropped and the current run ends."""
-        with self.lock:
+        with self.run_lock:
             self.queue = []
             if self.run:
                 self.run.stop()
@@ -742,20 +745,37 @@ def make_handler(app: App, port: int):
             if m == ("POST", "/api/run/stop"):
                 return self.json({"stopping": app.stop_run()})
             if m == ("GET", "/api/run"):
-                with app.lock:
-                    r, queue, ran = app.run, list(app.queue), list(app.ran)
+                with app.run_lock:
+                    r, queue, ran, ended_runs = app.run, list(app.queue), list(app.ran), dict(app.ended)
                 if r is None:
                     return self.json({"lines": [], "next": 0, "done": True, "code": None, "stopped": False, "queue": [], "ran": []})
-                # `from` counts lines of run `id`; a run started from the queue since then is sent from its start
-                start = int(q.get("from", 0)) if q.get("id", str(r.id)) == str(r.id) else 0
-                lines = r.lines[start:]
+                lines, start = log_since(r, ended_runs, q.get("id", str(r.id)), int(q.get("from", 0)))
                 ended = r.code is not None
-                return self.json({"id": r.id, "manifest": r.manifest, "lines": lines, "next": start + len(lines), "done": ended and not queue,
+                return self.json({"id": r.id, "manifest": r.manifest, "lines": lines, "next": start, "done": ended and not queue,
                                   "ended": ended, "code": r.code, "stopped": r.stopped, "report": r.report() if ended else None,
                                   "queue": queue, "ran": [x for x in ran if x["id"] != r.id]})
             self.json({"error": f"no {self.command} {path}"}, 404)
 
     return Handler
+
+
+def log_since(r: Run, ended: dict[int, Run], seen_id: str, seen: int) -> tuple[list[str], int]:
+    """The log lines the page has not had yet, and how many lines of run `r` it has after them. It has
+    `seen` lines of run `seen_id`. When that run has ended since and others started from the queue, the
+    rest of its log comes first, then each later run's whole log after a line naming it, so no line is
+    lost at a hand-over. An id the page does not know (a reload, or a run of another queue): from the start."""
+    if seen_id == str(r.id):
+        out = r.lines[seen:]
+        return out, seen + len(out)
+    last = next((x for x in ended.values() if str(x.id) == seen_id), None)
+    if last is None:
+        out = list(r.lines)
+        return out, len(out)
+    out = last.lines[seen:]
+    for x in sorted((x for x in ended.values() if last.id < x.id < r.id), key=lambda x: x.id):
+        out += [f"── next in the queue: {x.manifest} ──", *x.lines]
+    now = list(r.lines)
+    return out + [f"── next in the queue: {r.manifest} ──", *now], len(now)
 
 
 def browse(path: str) -> dict:

@@ -56,8 +56,9 @@ class Question(BaseModel):
             raise ValueError(f"text too short ({len(v)} chars)")
         return v
 
-    # The two slips behind almost every re-read of a page (each re-read costs 2-4 minutes); the re-read
-    # answers were the same items with the marks added up or the parts flattened, which is what these do.
+    # Two slips behind many re-reads of a page (each re-read costs 2-4 minutes), fixed here only where
+    # nothing is lost: marks added up, and a part object that is nothing but its text. A part with marks
+    # or a table of its own is left as it is: the re-read splits such parts into questions of their own.
     @field_validator("marks", mode="before")
     @classmethod
     def marks_added_up(cls, v: Any) -> Any:
@@ -69,9 +70,12 @@ class Question(BaseModel):
     @field_validator("sub_parts", mode="before")
     @classmethod
     def parts_as_text(cls, v: Any) -> Any:
-        """Parts given as {"text": ..., "marks": ...} objects are their text."""
+        """A part given as {"text": ...} (its other fields empty) is its text."""
+        def only_text(x: Any) -> bool:
+            return isinstance(x, dict) and isinstance(x.get("text"), str) and not any(w for k, w in x.items() if k != "text")
+
         if isinstance(v, list):
-            return [x["text"] if isinstance(x, dict) and isinstance(x.get("text"), str) else x for x in v]
+            return [x["text"] if only_text(x) else x for x in v]
         return v
 
 
