@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { EXAMS, physics, question, topic, unit } from "./fixture";
-import { basedOn, canRank, MIN_PAPERS, rankTopics, scoreRule } from "../src/lib/likely";
-import { subjectExams } from "../src/lib/papers";
+import { EXAMS, logic, physics, question, topic, unit } from "./fixture";
+import { basedOn, canRank, MIN_PAPERS, rankTopics, scoreRule, tooFew } from "../src/lib/likely";
+import { classSections, examLabels, papersInOrder, subjectExams } from "../src/lib/papers";
 import type { Subject } from "../src/lib/types";
 
 test("topics ranked by the published rule: 60 for papers that asked it, 20 for coming back, up to 20 for its share of marks", () => {
@@ -141,6 +141,64 @@ test("papers set in another semester count, and the note says how many", () => {
     { ...t.questions[0], id: "physics-mst2-2025-26-sem5-q9", exam: "mst2-2025-26-sem5", repeat_of: [] },
   ];
   assert.equal(rankTopics(oneYear, s).find((r) => r.topic.id === t.id)?.reasons[0], "Asked in MST-2 (Sem 5) and MST-2");
+});
+
+test("the note for too few papers says what the subject has", () => {
+  const thin = { ...physics(), units: physics().units.slice(2) }; // Optics: the End Sem only
+  assert.equal(
+    tooFew(subjectExams(EXAMS, thin), papersInOrder(EXAMS, thin), examLabels(EXAMS)),
+    "Only 1 paper of this subject so far (End Sem): too few to say which topics are likely.",
+  );
+});
+
+test("an exam with a Section A and B paper counts once: MST-1 + End Sem (A, B) is 2 exams, too few to rank", () => {
+  const s = logic();
+  assert.equal(canRank(EXAMS, s), false);
+  const listed = rankTopics(EXAMS, s);
+  assert.deepEqual(
+    listed.map((t) => [t.topic.id, t.score]),
+    [
+      ["codes", null],
+      ["gates", null],
+      ["flipflops", null],
+    ],
+  );
+  // Asked in both section papers of one exam: once, and never "came back".
+  const gates = listed.find((t) => t.topic.id === "gates");
+  assert.deepEqual(gates?.reasons, ["Asked in End Sem", "10 marks in total", "Its unit was never tested in the mid-sems"]);
+  assert.ok(!gates?.reasons.some((r) => r.startsWith("Came back")));
+  assert.equal(
+    tooFew(subjectExams(EXAMS, s), papersInOrder(EXAMS, s), examLabels(EXAMS)),
+    "Only 2 exams of this subject so far, in 3 papers (MST-1, End Sem · Section A, End Sem · Section B): too few to say which topics are likely.",
+  );
+});
+
+test("with 3 exams, one of them in two section papers, the denominator is 3 and the text says exams", () => {
+  const s = logic();
+  s.units[2].topics[0].questions.push(question("logic-mst2-q1", "mst2", 5, "Explain the D flip-flop."));
+  s.units[2].topics[0].total_marks = 18;
+  const own = subjectExams(EXAMS, s);
+  assert.equal(own.length, 3);
+  assert.equal(canRank(EXAMS, s), true);
+  const gates = rankTopics(EXAMS, s).find((t) => t.topic.id === "gates");
+  assert.equal(gates?.score, Math.round((60 * 1) / 3 + (20 * 10) / 18)); // 1 of 3 exams, not 2 of 4 papers
+  assert.match(scoreRule(own, classSections(s)), /this subject's 3 exams asked it/);
+  assert.equal(
+    basedOn(own, classSections(s)),
+    "Ranked by how often and how heavily each topic was asked in MST-1, MST-2, End Sem (2025-26). The Section A and B papers of one exam count as one exam. It is a frequency score from one year of papers, not a guarantee.",
+  );
+  // With several years the reason counts exams.
+  const exams = [...EXAMS, { id: "end-2024-25", name: "End Sem", date: "2025-01", session: "2024-25" }];
+  s.units[1].topics[0].questions.push(question("logic-end-2024-25-q4", "end-2024-25", 10, "Realise XOR with NAND gates."));
+  const again = rankTopics(exams, s).find((t) => t.topic.id === "gates");
+  assert.equal(again?.reasons[0], "Asked in 2 of 4 exams (2 of 2 years): 2 End Sems");
+});
+
+test("a subject without class sections reads as before", () => {
+  const own = subjectExams(EXAMS, physics());
+  assert.equal(basedOn(own, classSections(physics())), basedOn(own));
+  assert.equal(scoreRule(own, classSections(physics())), scoreRule(own));
+  assert.match(scoreRule(own), /this subject's 3 papers asked it/);
 });
 
 test("the score is described as what it is, never as AI or machine learning", () => {

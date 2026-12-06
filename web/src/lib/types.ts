@@ -18,6 +18,10 @@ export interface Question {
   repeat_of: RepeatLink[];
   confidence?: number;
   corrected?: boolean; // a human correction changed it (corrections.yaml next to the manifest)
+  // The class section its paper was set for, "A", "B", ... (schema 1.5+): only on a sitting that had one
+  // paper per section. Both papers share the exam id; ids are <subject>-<exam>-q<N> for Section A and
+  // <subject>-<exam>-b-q<N> for Section B. Never the "Section A" part headings inside one paper.
+  class_section?: string;
 }
 
 export interface Quiz {
@@ -75,7 +79,8 @@ export interface Pack {
     // date but whose session is known: date null, session set, id "mst1-2023-24" (schema 1.4+); it goes
     // with its year, so test session (sessionOf), never date, for "no year printed". A paper set in another
     // semester of the course (the syllabus moved its subject here): set_in_semester, and an id such as
-    // "mst2-2025-26-sem5" (schema 1.3+).
+    // "mst2-2025-26-sem5" (schema 1.3+). An exam is one sitting, also when it had a paper per class
+    // section (questions[].class_section, schema 1.5+).
     exams: { id: string; name: string; date: string | null; session?: string | null; set_in_semester?: number | null }[];
     syllabus: { batch: string; note: string } | null;
     units_from?: string;

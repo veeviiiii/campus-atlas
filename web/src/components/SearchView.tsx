@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 
 import QuestionCard from "./QuestionCard";
-import { examHeading } from "@/lib/papers";
+import { examHeading, withSection } from "@/lib/papers";
 import { subjectHref, topicHref } from "@/lib/paths";
 import { highlighter, prepare, search, type Prepared, type SearchIndex } from "@/lib/search";
 
@@ -18,6 +18,7 @@ interface Loaded {
   items: Prepared[];
   examName: Record<string, string>[]; // per pack: exam id -> "MST-2" (with the year when a pack has several)
   examOf: Map<string, string>[]; // per pack: question id -> exam id, for "Repeated from ..."
+  sectionOf: Map<string, string>[]; // per pack: question id -> class section, for a sitting with a paper per section
 }
 
 /** Search every question on the site. The index (one static JSON file) loads when the page opens. */
@@ -41,6 +42,9 @@ export default function SearchView() {
           items: prepare(index),
           examName: index.packs.map((p) => Object.fromEntries(p.exams.map((e) => [e.id, e.label]))),
           examOf: index.packs.map((_, i) => new Map(index.docs.filter((d) => d.pack === i).map((d) => [d.q.id, d.q.exam]))),
+          sectionOf: index.packs.map(
+            (_, i) => new Map(index.docs.flatMap((d) => (d.pack === i && d.q.class_section ? [[d.q.id, d.q.class_section] as const] : []))),
+          ),
         }),
       )
       .catch(() => setFailed(true));
@@ -162,6 +166,7 @@ export default function SearchView() {
                 collegeId={p.collegeId}
                 examName={data.examName[doc.pack]}
                 examOf={data.examOf[doc.pack]}
+                sectionOf={data.sectionOf[doc.pack]}
                 cameBack={doc.cameBack}
                 highlight={mark}
                 topic={{ name: doc.topic.name, href: topicHref(p.key, doc.subject, doc.topic.id) }}
@@ -169,7 +174,7 @@ export default function SearchView() {
                   <>
                     <Link href={subjectHref(p.key, doc.subject)}>{s?.name ?? doc.subject}</Link>
                     <span>
-                      {exam ? examHeading(exam.label, exam) : doc.q.exam}
+                      {withSection(exam ? examHeading(exam.label, exam) : doc.q.exam, doc.q.class_section)}
                       {several && ` · ${p.course}, Sem ${p.semester}`}
                     </span>
                   </>

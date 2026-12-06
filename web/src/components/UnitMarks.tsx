@@ -1,15 +1,18 @@
 import { fmtMarks, marksSummary, type MarksTable } from "@/lib/marks";
-import { examWhen } from "@/lib/papers";
+import { examWhen, withSection } from "@/lib/papers";
 
 interface Props {
   table: MarksTable;
   examName: Record<string, string>; // exam id -> "MST-2" ("MST-2 2024-25" when the pack has several years)
 }
 
-/** A subject's marks by unit and exam. Each cell is shaded by its share of that exam's marks. */
+/** A subject's marks by unit and paper (an exam, or one section's paper of it). Each cell is shaded by its
+ *  share of that paper's marks. */
 export default function UnitMarks({ table, examName }: Props) {
-  const { exams, rows, totals, unknown } = table;
+  const { papers, rows, totals, unknown } = table;
   const grand = totals.reduce((a, b) => a + b, 0);
+  const key = (i: number) => (papers[i].section ? `${papers[i].exam.id}:${papers[i].section}` : papers[i].exam.id);
+  const name = (i: number) => withSection(examName[papers[i].exam.id], papers[i].section);
   return (
     <>
       {marksSummary(table).map((s) => (
@@ -22,10 +25,17 @@ export default function UnitMarks({ table, examName }: Props) {
           <thead>
             <tr>
               <th scope="col">Unit</th>
-              {exams.map((e) => (
-                <th key={e.id} scope="col">
-                  {examName[e.id]}
-                  <span>{examWhen(e)}</span>
+              {papers.map((p, i) => (
+                <th key={key(i)} scope="col">
+                  {examName[p.exam.id]}
+                  {/* on its own line, so a narrow column still tells the section papers apart (the date hides on a phone) */}
+                  {p.section && (
+                    <>
+                      <br />
+                      Section {p.section}
+                    </>
+                  )}
+                  <span>{examWhen(p.exam)}</span>
                 </th>
               ))}
               <th scope="col">Total</th>
@@ -42,10 +52,10 @@ export default function UnitMarks({ table, examName }: Props) {
                   const share = totals[i] ? m / totals[i] : 0;
                   return (
                     <td
-                      key={exams[i].id}
+                      key={key(i)}
                       className={m ? "" : "none"}
                       style={m ? { background: `color-mix(in srgb, var(--cyan) ${Math.round(6 + 50 * share)}%, transparent)` } : undefined}
-                      title={m ? `${fmtMarks(m)} of ${fmtMarks(totals[i])} marks in ${examName[exams[i].id]} (${Math.round(share * 100)}%)` : "Not asked"}
+                      title={m ? `${fmtMarks(m)} of ${fmtMarks(totals[i])} marks in ${name(i)} (${Math.round(share * 100)}%)` : "Not asked"}
                     >
                       {m ? fmtMarks(m) : "–"}
                     </td>
@@ -59,7 +69,7 @@ export default function UnitMarks({ table, examName }: Props) {
             <tr>
               <th scope="row">All units</th>
               {totals.map((m, i) => (
-                <td key={exams[i].id}>{fmtMarks(m)}</td>
+                <td key={key(i)}>{fmtMarks(m)}</td>
               ))}
               <td className="total">{fmtMarks(grand)}</td>
             </tr>

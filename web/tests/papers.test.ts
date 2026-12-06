@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 import { test } from "node:test";
 
-import { EXAMS, physics } from "./fixture";
+import { EXAMS, logic, physics, question } from "./fixture";
 import {
   cameBackMap,
+  classSections,
   examDate,
   examHeading,
   examKind,
@@ -13,11 +16,16 @@ import {
   examWhen,
   inOrder,
   isUndated,
+  papersInOrder,
   papersOf,
+  questionOrder,
   sessionOf,
   sessionsOf,
   setIn,
+  subjectExams,
+  withSection,
 } from "../src/lib/papers";
+import type { Pack } from "../src/lib/types";
 
 test("exam dates and kinds", () => {
   assert.equal(examDate("2025-10"), "Oct 2025");
@@ -174,4 +182,98 @@ test("a question that a later exam asked again knows it came back", () => {
   const back = cameBackMap(EXAMS, physics());
   assert.deepEqual(back.get("physics-mst1-q1"), { exam: "end", type: "exact" });
   assert.equal(back.size, 1);
+});
+
+test("a sitting with a paper per class section: one exam, two papers, Section A first, each from its own Q1", () => {
+  const s = logic();
+  assert.deepEqual(classSections(s), ["A", "B"]);
+  assert.deepEqual(classSections(physics()), []);
+  assert.deepEqual(
+    subjectExams(EXAMS, s).map((e) => e.id),
+    ["mst1", "end"], // two exams: the End Sem's two papers are one sitting
+  );
+  const papers = papersOf(EXAMS, s);
+  assert.deepEqual(
+    papers.map((p) => [p.exam.id, p.section]),
+    [
+      ["end", "A"], // newest exam first, and still Section A before B
+      ["end", "B"],
+      ["mst1", null],
+    ],
+  );
+  assert.deepEqual(
+    papers[0].questions.map((p) => p.q.id),
+    ["logic-end-q1", "logic-end-q2"],
+  );
+  assert.deepEqual(
+    papers[1].questions.map((p) => p.q.id),
+    ["logic-end-b-q1", "logic-end-b-q2", "logic-end-b-q3"],
+  );
+  assert.deepEqual(
+    papers[1].questions.map((p) => questionOrder(p.q)),
+    [1, 2, 3],
+  );
+  assert.deepEqual(papers[0].pages, ["paper_end.pdf#p1"]);
+  assert.deepEqual(papers[1].pages, ["paper_end.pdf#p2"]);
+  assert.deepEqual(
+    papersInOrder(EXAMS, s).map((p) => [p.exam.id, p.section]),
+    [
+      ["mst1", null],
+      ["end", "A"],
+      ["end", "B"],
+    ],
+  );
+  // Without sections a paper has none, and the order is today's.
+  assert.ok(papersOf(EXAMS, physics()).every((p) => p.section === null));
+});
+
+test("the published packs: a subject without class sections has one paper per exam, newest first", () => {
+  const dir = path.join(process.cwd(), "..", "packs", "davv-sdsf");
+  const files = fs.readdirSync(dir).filter((f) => f.endsWith(".json"));
+  assert.ok(files.length > 0);
+  for (const f of files) {
+    const pack = JSON.parse(fs.readFileSync(path.join(dir, f), "utf-8")) as Pack;
+    for (const s of pack.subjects) {
+      if (classSections(s).length) continue;
+      const papers = papersOf(pack.sources.exams, s);
+      assert.ok(papers.every((p) => p.section === null));
+      assert.deepEqual(
+        papers.map((p) => p.exam.id),
+        subjectExams(pack.sources.exams, s)
+          .map((e) => e.id)
+          .reverse(),
+        `${f} ${s.id}`,
+      );
+    }
+  }
+});
+
+test("a paper's name adds its class section, and only then", () => {
+  assert.equal(withSection("End Sem 2024-25", "B"), "End Sem 2024-25 · Section B");
+  assert.equal(withSection("End Sem", null), "End Sem");
+  assert.equal(withSection("End Sem", undefined), "End Sem");
+});
+
+test("came back in one section's paper names it; in both, only the exam", () => {
+  const s = logic();
+  assert.deepEqual(cameBackMap(EXAMS, s).get("logic-mst1-q1"), { exam: "end", type: "near", class_section: "B" });
+  s.units[0].topics[0].questions[1].repeat_of = [{ id: "logic-mst1-q1", type: "exact" }]; // Section A asked it too
+  // Section A word for word, Section B nearly the same: the closer one, as on the Likely topics tab.
+  assert.deepEqual(cameBackMap(EXAMS, s).get("logic-mst1-q1"), { exam: "end", type: "exact" });
+});
+
+test("two questions of one exam asked an earlier one again: the closest repeat wins, in either order", () => {
+  for (const nearFirst of [true, false]) {
+    const s = physics(); // no class sections; physics-end-q1 repeats physics-mst1-q1 word for word
+    const near = question("physics-end-q4", "end", 6, "State the Lorentz transformation.", [{ id: "physics-mst1-q1", type: "near" }]);
+    const qs = s.units[0].topics[0].questions;
+    if (nearFirst) qs.unshift(near);
+    else qs.push(near);
+    assert.deepEqual(cameBackMap(EXAMS, s).get("physics-mst1-q1"), { exam: "end", type: "exact" }, `near first: ${nearFirst}`);
+  }
+  // Strength counts only within one exam: a later exam still comes first.
+  const s = physics();
+  s.units[0].topics[0].questions[1].repeat_of = [{ id: "physics-mst1-q1", type: "same-topic" }];
+  s.units[1].topics[0].questions[0].repeat_of = [{ id: "physics-mst1-q1", type: "exact" }]; // MST-2, before the End Sem
+  assert.deepEqual(cameBackMap(EXAMS, s).get("physics-mst1-q1"), { exam: "end", type: "same-topic" });
 });
