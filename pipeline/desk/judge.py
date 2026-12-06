@@ -368,10 +368,10 @@ def _sections(desk: Desk, keys: list[str], out: dict[str, dict]) -> dict[str, st
         n = len(sug["parts"]) if sug else len(parts)
         for i in range(n):
             p = decided.get(f"{key}:{i}") if len(parts) == n else None
-            if p is not None and p.decision.status != "todo":
+            if p is not None and (p.decision.status != "todo" or p.decision.continues):
                 d = p.decision
-                # a page that continues a paper has the section of the last first page (decided or suggested),
-                # also when that page is not decided yet: pieces() would join it to an earlier decided paper
+                # a page with Continues ticked has the section of the last first page (decided or suggested),
+                # also when that page is not decided yet (then pieces() leaves this one undecided too)
                 section = last if d.continues else d.class_section
                 header, kept = not d.continues, d.status in ("use", "held")
             elif sug:

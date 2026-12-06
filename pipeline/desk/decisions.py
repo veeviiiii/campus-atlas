@@ -22,6 +22,7 @@ FILE = "desk-decisions.json"
 VERSION = 1
 STATUSES = ("todo", "use", "skip", "held")
 SKIP_REASONS = ("duplicate", "answer sheet", "not a question paper")
+NOT_A_PAPER = ("answer sheet", "not a question paper")  # skip reasons for a page that is no paper's page
 HELD_REASONS = ("no year", "no test number", "no subject")
 SESSION = re.compile(r"\d{4}-\d{2}")
 UNDATED = "undated"  # the session of a paper that prints no year anywhere
@@ -160,7 +161,7 @@ def save(folder: Path, desk: Desk, only: str = "") -> Path:
 @dataclass
 class Piece:
     """One part in desk order, with `continues` resolved: a continuing part takes its status, course,
-    semester, subject, exam and class section from the part before it that is not skipped."""
+    semester, subject, exam and class section from the part it follows (see pieces())."""
 
     key: str  # "<source>#<page>"
     part: int
@@ -168,6 +169,7 @@ class Piece:
     split: str
     decision: Part
     follows: "Piece | None" = None  # the part it continues
+    across: list["Piece"] = field(default_factory=list)  # skipped parts between `follows` and this one, passed over
 
     @property
     def label(self) -> str:
@@ -183,18 +185,39 @@ class Piece:
 INHERITED = ("status", "reason", "course", "semester", "subject", "kind", "session", "class_section")
 
 
+PAPER = ("course", "semester", "subject", "kind", "session", "class_section")  # which paper a part is in
+
+
+def passed_over(piece: Piece, before: Piece | None) -> bool:
+    """Is this a part that a later continuing part reaches past, to the paper before it? Only a skipped
+    page that is no paper's page (an answer sheet, not a question paper), or a skipped second photo of
+    a page of that same paper (it names the paper of the part before it)."""
+    d = piece.decision
+    if d.status != "skip" or d.continues:
+        return False
+    if d.reason.strip().lower() in NOT_A_PAPER:
+        return True
+    return before is not None and all(getattr(d, k) == getattr(before.decision, k) for k in PAPER)
+
+
 def pieces(desk: Desk, page_keys: list[str]) -> list[Piece]:
-    """Every part of every page, in desk order (source, page, top before bottom)."""
+    """Every part of every page, in desk order (source, page, top before bottom). A continuing part
+    follows the nearest part before it that passed_over() does not pass: so the next page of a paper
+    that is skipped (a copy) is skipped with it, and the next page of a paper not decided yet is not
+    decided either, never joined to an earlier paper."""
     out: list[Piece] = []
     last: Piece | None = None
+    across: list[Piece] = []
     for key in page_keys:
         pg = desk.page(key)
         for i, part in enumerate(pg.parts):
             piece = Piece(key, i, len(pg.parts), pg.split, part)
             if part.continues and last is not None:
                 piece.decision = Part(**{**asdict(part), **{k: getattr(last.decision, k) for k in INHERITED}})
-                piece.follows = last
+                piece.follows, piece.across = last, across
             out.append(piece)
-            if piece.decision.status in ("use", "held"):
-                last = piece
+            if passed_over(piece, last):
+                across = [*across, piece]
+            else:
+                last, across = piece, []
     return out

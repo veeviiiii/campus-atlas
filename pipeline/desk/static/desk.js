@@ -11,6 +11,8 @@ const INHERITED = ["status", "reason", "course", "semester", "subject", "kind", 
 const PAPER_FIELDS = ["course", "semester", "subject", "kind", "session"]; // what every paper needs; class_section is only for some
 const SECTIONS = ["A", "B", "C", "D"]; // class sections: a sitting with a paper per section ("I Semester (Section-B)")
 const UNDATED = "undated"; // the session of a paper that prints no year anywhere
+const NOT_A_PAPER = ["answer sheet", "not a question paper"]; // skip reasons for a page that is no paper's page (decisions.NOT_A_PAPER)
+const PAPER = ["course", "semester", "subject", "kind", "session", "class_section"]; // which paper a part is in (decisions.PAPER)
 
 const S = {
   info: null, // GET /api/folder
@@ -96,10 +98,20 @@ function editPage(key) {
   return S.state.pages[key];
 }
 
-/** Every part in order; a continuing part takes status, course, subject and exam from the last used or held part (as decisions.pieces). */
+/** A part that a later continuing part reaches past, to the paper before it (as decisions.passed_over): a
+ *  skipped page that is no paper's page, or a skipped second photo of a page of that same paper. */
+function passedOver(p, before) {
+  const d = p.d, same = (a, b) => String(a ?? "") === String(b ?? "");
+  if (d.status !== "skip" || d.continues) return false;
+  if (NOT_A_PAPER.includes(String(d.reason ?? "").trim().toLowerCase())) return true;
+  return !!before && PAPER.every((k) => same(d[k], before.d[k]));
+}
+
+/** Every part in order; a continuing part takes status, course, subject and exam from the part it follows
+ *  (as decisions.pieces): the next page of a skipped copy is skipped with it, never joined to an earlier paper. */
 function resolve() {
   const out = [];
-  let last = null;
+  let last = null, across = [];
   for (const key of pageKeys()) {
     const pg = pageOf(key);
     pg.parts.forEach((raw, i) => {
@@ -109,9 +121,10 @@ function resolve() {
         for (const k of INHERITED) d[k] = last.d[k];
         follows = last;
       }
-      const p = { id: `${key}:${i}`, key, part: i, raw, d, follows, split: pg.split, halves: pg.parts.length };
+      const p = { id: `${key}:${i}`, key, part: i, raw, d, follows, across: follows ? across : [], split: pg.split, halves: pg.parts.length };
       out.push(p);
-      if (d.status === "use" || d.status === "held") last = p;
+      if (passedOver(p, last)) across = [...across, p];
+      else [last, across] = [p, []];
     });
   }
   S.pieces = out;
@@ -199,9 +212,9 @@ function thumbURL(key, i, w) {
 }
 
 function chip(p) {
-  const d = p.d;
-  if (d.status === "todo") return "to do";
-  if (d.status === "skip") return "skip" + (d.reason ? `: ${d.reason}` : "");
+  const d = p.d, with_ = p.raw.continues && p.follows ? "↳ " : ""; // goes with the page before it
+  if (d.status === "todo") return with_ + "to do";
+  if (d.status === "skip") return with_ + "skip" + (d.reason ? `: ${d.reason}` : "");
   const where = [d.semester ? `S${d.semester}` : "", kindName(d.kind), d.session ? (d.session === UNDATED ? "no year" : d.session.slice(2)) : "", d.subject ? subjectName(d.course, d.semester, d.subject) : "",
     d.class_section ? `Sec ${d.class_section}` : ""].filter(Boolean).join(" · ");
   if (d.status === "held") return `held: ${d.reason || "?"}` + (where ? ` · ${where}` : "");
@@ -426,6 +439,14 @@ function fieldsHTML(ps) {
   const reasons = status === "skip" ? S.info.skip_reasons : status === "held" ? S.info.held_reasons : null;
   const reason = v("reason");
   const followsLabel = locked && ps.length === 1 ? label(ps[0].follows) : "";
+  const followed = locked ? ps.map((p) => p.follows) : [], one = ps.length === 1;
+  const followsStatus = followed.length ? common(followed.map((f) => f.d.status)) : "";
+  const blank = followed.length && followed.every((f) => f.d.status === "skip" && !f.d.continues && !PAPER.some((k) => f.d[k])); // as export.blank_skip
+  const withIt = followsStatus === "skip"
+    ? ` ${one ? "That page is skipped, so this one is too" : "The pages they continue are skipped, so these are too"}. `
+      + (blank ? `If ${one ? "it is" : "one is"} a second photo of a page of the paper before it, give it that paper's course, semester, subject and exam: then ${one ? "this page goes" : "the page after it goes"} on with that paper. ` : "")
+      + `Untick Continues if ${one ? "this page starts" : "one starts"} a paper of its own.`
+    : followsStatus === "todo" ? ` ${one ? "That page is" : "The pages they continue are"} not decided yet: decide ${one ? "it" : "them"} first, and ${one ? "this one goes" : "these go"} with ${one ? "it" : "them"}.` : "";
   const noPrev = ps.some((p) => p.raw.continues && !p.follows);
 
   return `
@@ -433,8 +454,8 @@ function fieldsHTML(ps) {
     ${status === "held" ? `<p class="small warn" id="held-hint">Held back${reason && reason !== MIXED ? `: ${esc(reason)}` : ""}. Fill in what is missing below (the year goes in Session) and it becomes Use. If the paper prints no year anywhere, press No year printed (<kbd>N</kbd>).</p>` : ""}
     <div class="status" id="status">${statusHTML(ps)}</div>
     <label class="small"><input type="checkbox" data-f="continues" ${cont === true ? "checked" : ""}> Continues the previous page (the same paper's next page)</label>
-    ${locked ? `<p class="muted small">Takes its course, subject and exam from ${esc(followsLabel || "the page before it")}.</p>` : ""}
-    ${noPrev ? `<p class="error small">There is no used or held-back page before it to continue.</p>` : ""}
+    ${locked ? `<p class="muted small">Takes its course, subject and exam from ${esc(followsLabel || "the page before it")}.${esc(withIt)}</p>` : ""}
+    ${noPrev ? `<p class="error small">There is no page of a paper before it to continue.</p>` : ""}
     ${reasons ? `<div class="field" id="reason-field"><label>Reason</label><div class="row">${reasons.map((r) => `<button type="button" class="small ${reason === r ? "on" : ""}" data-act="reason" data-reason="${esc(r)}" ${dis}>${esc(r)}</button>`).join("")}</div>
       <span></span><input type="text" data-f="reason" value="${reason === MIXED || reasons.includes(reason) ? "" : esc(reason)}" placeholder="${reason === MIXED ? "— mixed —" : "or in your own words"}" ${dis}></div>` : ""}
     <div class="field">
