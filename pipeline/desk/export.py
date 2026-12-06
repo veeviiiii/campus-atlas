@@ -36,7 +36,7 @@ from typing import Callable
 import yaml
 
 from pipeline import intake
-from pipeline.desk.decisions import NOT_A_PAPER, PAPER, SESSION, UNDATED, Desk, Piece, different_sections, exam_key, pieces, save
+from pipeline.desk.decisions import SECOND_PHOTO, SESSION, UNDATED, Desk, Piece, different_sections, exam_key, pieces, save
 from pipeline.desk.geometry import render_part
 from pipeline.desk.sources import Source, load_page, page_key
 from pipeline.manifest import EXAM_KINDS, date_problem, exam_kind, is_undated, same_sitting_twice, session_of, undated_id, undated_number
@@ -302,12 +302,6 @@ def describe(d, names: dict[str, str]) -> str:
     return ", ".join(x for x in (names.get(d.subject, d.subject), exam) if x)
 
 
-def blank_skip(p: Piece) -> bool:
-    """A skipped first page with nothing set about which paper it is."""
-    d = p.decision
-    return d.status == "skip" and not d.continues and not any(getattr(d, k) for k in PAPER)
-
-
 def make_plan(folder: Path, desk: Desk, sources: list[Source], only: str = "") -> Plan:
     plan = Plan()
     targets: dict[tuple[str, int], Target] = {}
@@ -332,17 +326,13 @@ def make_plan(folder: Path, desk: Desk, sources: list[Source], only: str = "") -
         if p.decision.continues and p.follows is None:
             plan.problem("errors", "continues the previous page, but there is no page of a paper before it", p)
             continue
-        if d.status in ("use", "held"):  # it reaches past a skipped photo of its own paper (see decisions.passed_over)
-            for b in p.across:
-                if b.decision.reason.strip().lower() not in NOT_A_PAPER:
-                    plan.problem("warnings", f"continues {p.follows.label} past {b.label}, which is skipped and set to the same paper: "
-                                 f"right if {b.label} is a second photo of one of its pages; if it starts another copy of the paper, "
-                                 "untick Continues here and skip this page too", p)
-        elif d.status == "skip" and d.continues and p.follows is not None and blank_skip(p.follows):
-            # skipped with a page that says nothing about its paper: a copy, or a second photo of a page of the paper before it
-            plan.problem("warnings", f"is skipped with {p.follows.label}, the page it continues, which is skipped with no course, subject or exam. "
-                         f"If {p.follows.label} is a second photo of a page of the paper before it, give it that paper's course, "
-                         "semester, subject and exam: then this page goes on with that paper", p)
+        f = p.follows
+        if d.status == "skip" and d.continues and f is not None and not f.decision.continues:
+            # the next page of a skipped copy (decisions.pieces); said once per copy, at its first continuing page
+            plan.problem("warnings", f"is skipped, and so is any page that continues it: it continues {f.label}, which is skipped "
+                         f"({f.decision.reason.strip() or 'no reason given'}). If {f.label} is only a second photo of the page just "
+                         f'before it, give it the reason "{SECOND_PHOTO}": then this page goes on with the paper before it. '
+                         "If this page starts a paper of its own, untick Continues here", p)
         if d.status == "todo":
             plan.undecided += 1
             continue

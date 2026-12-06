@@ -160,12 +160,32 @@ class Suggestions(unittest.TestCase):
         self.assertEqual((s["course"], s["semester"], s["kind"], s["session"]), ("bca", 3, "end", "2024-25"))
 
     def test_a_copy_of_another_page_is_suggested_skip(self):
-        out = self.suggestions(decisions.Desk(), ["a.pdf#1", "a.pdf#2"], {"a.pdf#2": {"label": '"a.pdf" page 1 in this folder', "of": "a.pdf#1"}})
-        self.assertEqual(list(out), ["a.pdf#2"])
-        s = out["a.pdf#2"]["parts"][0]
-        self.assertEqual((s["status"], s["reason"]), ("skip", "duplicate"))
+        one = {"label": '"a.pdf" page 1 in this folder', "of": "a.pdf#1"}
+        out = self.suggestions(decisions.Desk(), ["a.pdf#1", "a.pdf#2", "a.pdf#3"], {"a.pdf#3": one})
+        self.assertEqual(list(out), ["a.pdf#3"])
+        s = out["a.pdf#3"]["parts"][0]
+        self.assertEqual((s["status"], s["reason"]), ("skip", "duplicate"))  # another copy: what continues it goes with it
         self.assertIn('looks the same as "a.pdf" page 1 in this folder', s["notes"])
         self.assertTrue(s["sure"])  # a copy by its picture: taken by "Accept all sure pages"
+
+    def test_the_page_just_before_photographed_again_is_a_second_photo(self):
+        """The paper's next page goes on with that paper: taken as suggested, nothing is lost."""
+        one = {"label": '"a.pdf" page 1 in this folder', "of": "a.pdf#1"}
+        keys = [f"a.pdf#{n}" for n in range(1, 6)]
+        desk = decisions.Desk(reads={"a.pdf#1": reading(("question paper", paper(exam_title="TEST-II", subject_name="DE", course_name="M.Tech (AIDS)",
+                                                                                 semester="Semester-V", date="Feb 2025"))),
+                                     "a.pdf#4": reading(("question paper", paper(has_header=False)))})
+        raw = {"label": "data/raw/x/sem1/a.pdf page 1, already added", "of": "data/raw/x/sem1/a.pdf#1"}
+        out = self.suggestions(desk, keys, {"a.pdf#2": one, "a.pdf#3": one, "a.pdf#5": raw})
+        two, three, five = (out[k]["parts"][0] for k in ("a.pdf#2", "a.pdf#3", "a.pdf#5"))
+        self.assertEqual((two["status"], two["reason"], two["sure"]), ("skip", "second photo", True))
+        self.assertIn('looks the same as "a.pdf" page 1 in this folder, the page just before it: a second photo', two["notes"])
+        self.assertEqual(three["reason"], "second photo")  # a third photo of it, after the second
+        self.assertEqual(five["reason"], "duplicate")  # a page already added is a copy
+        desk.pages = {k: Page(parts=[Part(**{f: s[f] for f in Part.__dataclass_fields__ if f in s})])
+                      for k in keys[:4] for s in [out[k]["parts"][0]]}
+        ps = decisions.pieces(desk, keys[:4])
+        self.assertEqual((ps[3].decision.status, ps[3].follows.key), ("use", "a.pdf#1"))
 
     def test_the_file_name_fills_in_what_the_paper_does_not_print(self):
         printed = dict(subject_name="DE", course_name="M.Tech (AIDS)")  # no exam, semester or year on the paper

@@ -30,7 +30,7 @@ from typing import Callable
 
 from pydantic import BaseModel
 
-from pipeline.desk.decisions import UNDATED, Desk, different_sections, pieces
+from pipeline.desk.decisions import PASSED_OVER, SECOND_PHOTO, UNDATED, Desk, different_sections, pieces
 from pipeline.manifest import normalize
 from pipeline.validate import ask
 
@@ -390,9 +390,12 @@ def mark_copies(desk: Desk, keys: list[str], out: dict[str, dict]) -> None:
     copy that prints more (the year above all) is the one kept; of two that print the same, the first.
     Two papers that print different years are both kept: the same questions were set again. So are two
     that print different class sections: the Section A and B papers of one test may ask much the same.
-    A page that continues a paper has that paper's section (see _sections)."""
+    A page that continues a paper has that paper's section (see _sections). A copy that comes right
+    after the part it copies is a second photo of it: the paper's next page still goes with that paper."""
     seen: list[tuple[str, int, dict, list[str], str]] = []
     sections = _sections(desk, keys, out)
+    order = [(key, i) for key in keys for i in range(len(out[key]["parts"]) if key in out else len(desk.page(key).parts))]
+    before = dict(zip(order[1:], order))  # (key, part) -> the part just before it
     for key in keys:
         sug = out.get(key)
         reads = (desk.reads.get(key) or {}).get("parts") or []
@@ -420,9 +423,11 @@ def mark_copies(desk: Desk, keys: list[str], out: dict[str, dict]) -> None:
                     continue
                 decided = any(p.status != "todo" for p in desk.page(okey).parts)
                 loser, loser_key, kept = (o, okey, here) if _printed(s) > _printed(o) and not decided else (s, key, there)
-                loser.update(status="skip", reason="duplicate", continues=False, likely=False,
+                second = loser is s and before.get((key, i)) == (okey, oi)
+                loser.update(status="skip", reason=SECOND_PHOTO if second else "duplicate", continues=False, likely=False,
                              sure=bool(mine and mine == theirs and not loser["error"]), copy_of=okey if loser is s else key)
-                loser["notes"].insert(0, f"its questions begin the same way as those of {kept}: one paper photographed twice"
+                loser["notes"].insert(0, f"its questions begin the same way as those of {kept}"
+                                      + (", the page just before it: a second photo of it" if second else ": one paper photographed twice")
                                       + ("" if mine and theirs else " (or set again in a year one of them does not print: check)"))
                 if len(out[loser_key]["parts"]) == 1:
                     out[loser_key]["duplicate"] = {"label": kept, "of": okey if loser is s else key, "by": "questions"}
@@ -431,6 +436,8 @@ def mark_copies(desk: Desk, keys: list[str], out: dict[str, dict]) -> None:
     copy = False  # a page with no header after a copy continues that copy: it goes with it
     for key in keys:
         for s in (out.get(key) or {"parts": []})["parts"]:
+            if s["status"] == "skip" and s["reason"] in PASSED_OVER:
+                continue  # the page after it reaches past it (decisions.passed_over)
             if s["continues"] and s["status"] == "use":
                 if copy:
                     s.update(status="skip", reason="duplicate", continues=False, likely=False, sure=False)

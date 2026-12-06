@@ -19,7 +19,7 @@ import re
 from typing import Callable
 
 from pipeline.desk import judge
-from pipeline.desk.decisions import UNDATED, Desk, pieces
+from pipeline.desk.decisions import SECOND_PHOTO, UNDATED, Desk, pieces
 from pipeline.manifest import date_problem, match_exam, match_subject, session_of
 
 ROMAN = {"i": 1, "ii": 2, "iii": 3, "iv": 4, "v": 5, "vi": 6, "vii": 7, "viii": 8, "ix": 9, "x": 10}
@@ -329,8 +329,9 @@ def suggestions(desk: Desk, keys: list[str], courses: list[dict], subjects_for: 
     decided: dict[str, list] = {}
     for p in pieces(desk, keys):
         decided.setdefault(p.key, []).append(p)
+    at = {k: n for n, k in enumerate(keys)}
     out, ctx = {}, {}
-    for key in keys:
+    for n, key in enumerate(keys):
         pg = desk.page(key)
         reading, dup = desk.reads.get(key), dupes.get(key)
         if reading or dup:
@@ -346,9 +347,13 @@ def suggestions(desk: Desk, keys: list[str], courses: list[dict], subjects_for: 
                 sug = {"model": "", "rotation": pg.rotation, "split": pg.split, "parts": [_blank(p.rotation) for p in pg.parts], "error": ""}
             if dup:
                 sug["duplicate"] = dup
+                # the page just before it photographed again (or the pages between are more photos of it): the
+                # paper's next page goes on with that paper; any other copy takes its next pages with it
+                of = dup["of"]
+                second = of in at and at[of] < n and all((dupes.get(k) or {}).get("of") == of for k in keys[at[of] + 1:n])
                 for s in sug["parts"]:
-                    s.update(status="skip", reason="duplicate", continues=False, sure=True)
-                    s["notes"].insert(0, f"looks the same as {dup['label']}")
+                    s.update(status="skip", reason=SECOND_PHOTO if second else "duplicate", continues=False, sure=True)
+                    s["notes"].insert(0, f"looks the same as {dup['label']}" + (", the page just before it: a second photo" if second else ""))
             out[key] = sug
         if any(p.decision.status != "todo" for p in decided.get(key, [])):  # what the maintainer decided wins
             for p in decided[key]:

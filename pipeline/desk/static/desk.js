@@ -11,8 +11,8 @@ const INHERITED = ["status", "reason", "course", "semester", "subject", "kind", 
 const PAPER_FIELDS = ["course", "semester", "subject", "kind", "session"]; // what every paper needs; class_section is only for some
 const SECTIONS = ["A", "B", "C", "D"]; // class sections: a sitting with a paper per section ("I Semester (Section-B)")
 const UNDATED = "undated"; // the session of a paper that prints no year anywhere
-const NOT_A_PAPER = ["answer sheet", "not a question paper"]; // skip reasons for a page that is no paper's page (decisions.NOT_A_PAPER)
-const PAPER = ["course", "semester", "subject", "kind", "session", "class_section"]; // which paper a part is in (decisions.PAPER)
+const SECOND_PHOTO = "second photo"; // the page just before it, photographed again (decisions.SECOND_PHOTO)
+const PASSED_OVER = [SECOND_PHOTO, "answer sheet", "not a question paper"]; // skip reasons a continuing page reaches past (decisions.PASSED_OVER)
 
 const S = {
   info: null, // GET /api/folder
@@ -98,20 +98,15 @@ function editPage(key) {
   return S.state.pages[key];
 }
 
-/** A part that a later continuing part reaches past, to the paper before it (as decisions.passed_over): a
- *  skipped page that is no paper's page, or a skipped second photo of a page of that same paper. */
-function passedOver(p, before) {
-  const d = p.d, same = (a, b) => String(a ?? "") === String(b ?? "");
-  if (d.status !== "skip" || d.continues) return false;
-  if (NOT_A_PAPER.includes(String(d.reason ?? "").trim().toLowerCase())) return true;
-  return !!before && PAPER.every((k) => same(d[k], before.d[k]));
-}
+/** A part that a later continuing part reaches past, to the paper before it (as decisions.passed_over): a page
+ *  skipped as a second photo of the page just before it, or as no paper's page. Its reason says so. */
+const passedOver = (d) => d.status === "skip" && !d.continues && PASSED_OVER.includes(String(d.reason ?? "").trim().toLowerCase());
 
 /** Every part in order; a continuing part takes status, course, subject and exam from the part it follows
  *  (as decisions.pieces): the next page of a skipped copy is skipped with it, never joined to an earlier paper. */
 function resolve() {
   const out = [];
-  let last = null, across = [];
+  let last = null;
   for (const key of pageKeys()) {
     const pg = pageOf(key);
     pg.parts.forEach((raw, i) => {
@@ -121,10 +116,9 @@ function resolve() {
         for (const k of INHERITED) d[k] = last.d[k];
         follows = last;
       }
-      const p = { id: `${key}:${i}`, key, part: i, raw, d, follows, across: follows ? across : [], split: pg.split, halves: pg.parts.length };
+      const p = { id: `${key}:${i}`, key, part: i, raw, d, follows, split: pg.split, halves: pg.parts.length };
       out.push(p);
-      if (passedOver(p, last)) across = [...across, p];
-      else [last, across] = [p, []];
+      if (!passedOver(d)) last = p;
     });
   }
   S.pieces = out;
@@ -441,10 +435,9 @@ function fieldsHTML(ps) {
   const followsLabel = locked && ps.length === 1 ? label(ps[0].follows) : "";
   const followed = locked ? ps.map((p) => p.follows) : [], one = ps.length === 1;
   const followsStatus = followed.length ? common(followed.map((f) => f.d.status)) : "";
-  const blank = followed.length && followed.every((f) => f.d.status === "skip" && !f.d.continues && !PAPER.some((k) => f.d[k])); // as export.blank_skip
   const withIt = followsStatus === "skip"
     ? ` ${one ? "That page is skipped, so this one is too" : "The pages they continue are skipped, so these are too"}. `
-      + (blank ? `If ${one ? "it is" : "one is"} a second photo of a page of the paper before it, give it that paper's course, semester, subject and exam: then ${one ? "this page goes" : "the page after it goes"} on with that paper. ` : "")
+      + `If ${one ? "that page" : "one of them"} is only a second photo of the page just before it, give it the reason ${SECOND_PHOTO}: then ${one ? "this one goes" : "the page after it goes"} on with the paper before it. `
       + `Untick Continues if ${one ? "this page starts" : "one starts"} a paper of its own.`
     : followsStatus === "todo" ? ` ${one ? "That page is" : "The pages they continue are"} not decided yet: decide ${one ? "it" : "them"} first, and ${one ? "this one goes" : "these go"} with ${one ? "it" : "them"}.` : "";
   const noPrev = ps.some((p) => p.raw.continues && !p.follows);
@@ -457,7 +450,8 @@ function fieldsHTML(ps) {
     ${locked ? `<p class="muted small">Takes its course, subject and exam from ${esc(followsLabel || "the page before it")}.${esc(withIt)}</p>` : ""}
     ${noPrev ? `<p class="error small">There is no page of a paper before it to continue.</p>` : ""}
     ${reasons ? `<div class="field" id="reason-field"><label>Reason</label><div class="row">${reasons.map((r) => `<button type="button" class="small ${reason === r ? "on" : ""}" data-act="reason" data-reason="${esc(r)}" ${dis}>${esc(r)}</button>`).join("")}</div>
-      <span></span><input type="text" data-f="reason" value="${reason === MIXED || reasons.includes(reason) ? "" : esc(reason)}" placeholder="${reason === MIXED ? "— mixed —" : "or in your own words"}" ${dis}></div>` : ""}
+      <span></span><input type="text" data-f="reason" value="${reason === MIXED || reasons.includes(reason) ? "" : esc(reason)}" placeholder="${reason === MIXED ? "— mixed —" : "or in your own words"}" ${dis}>
+      ${status === "skip" ? `<span class="hint">Second photo: the page just before it, photographed again; the paper's next page still goes with that paper. Duplicate: another copy of a paper; the pages that continue it are skipped with it.</span>` : ""}</div>` : ""}
     <div class="field">
       <label>Course</label>${courseSel}
       <label>Semester</label>${semSel}

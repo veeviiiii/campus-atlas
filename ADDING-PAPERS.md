@@ -68,7 +68,7 @@ The step bar at the top shows what is done and the one thing to do next: **Open*
 - **Black out** names, roll numbers and signatures: drag a box on the page. The box is burned into
   the PDF's pixels and the new PDFs keep no hidden text layer from the scanner app, so nothing is left
   under it. The small cards show exactly what will be written.
-- **Use**, **Skip** (duplicates, answer sheets, anything that isn't a question paper) or **Held back**
+- **Use**, **Skip** (duplicates, second photos, answer sheets, anything that isn't a question paper) or **Held back**
   (a real paper with no year, no test number or no subject). Held-back pages are listed, with their
   reason, at the top of that semester's manifest until you know more. **Held back** above the pages
   shows only those, each with its reason (the other filters: **To do**, **Use**, **Skip**, **All**).
@@ -96,11 +96,12 @@ The step bar at the top shows what is done and the one thing to do next: **Open*
   that test and year (`mst1-2023-24`, `date: null`) and the site shows it under that year. A paper with
   no year at all is No year printed (above).
 - **Continues the previous page** (`C`) for a paper's second page: it takes that paper's subject and exam,
-  and goes with it. Skip a copy's first page and its next pages are skipped too; while a paper's first
-  page is not decided, its next pages are not either. A continuing page only reaches past a skipped
-  answer sheet, a page that is not a question paper, or a skipped second photo of a page of its own
-  paper (set to that same paper; Write warns about it, in case it starts another copy instead). A
-  page skipped with nothing filled in counts as a copy, and Write points out the page skipped with it.
+  and goes with it. Skip a copy's first page (reason **duplicate**) and its next pages are skipped too;
+  while a paper's first page is not decided, its next pages are not either. A continuing page reaches
+  past only a page skipped as **second photo** (the page just before it, photographed again),
+  **answer sheet** or **not a question paper**, whatever else is filled in on it. Write points out each
+  skipped page whose next pages are skipped with it, in case it is only a second photo. The suggestions say **second photo** for a page that looks the same as the page just before it
+  (or whose questions begin the same way), and **duplicate** for any other copy.
 - **Section** (A, B, ...) only for a test that has a separate paper per class section and prints it in
   the header ("I Semester (Section-A)", "(Section B)"). Set it on the first page of each paper; a page
   that continues a paper takes its section. Leave it empty otherwise: a "SECTION A" heading inside a
