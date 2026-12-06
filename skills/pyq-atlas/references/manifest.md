@@ -25,6 +25,9 @@ files:
       - {page: 1, subject: data-structures}
       - {page: 2, subject: data-structures, continues_previous: true}   # same paper, 2nd page
       - {page: 3, subject: other-subject, rotation: 180, notes: "photo is upside down"}
+      - {page: 4, subject: maths-1, class_section: A}   # the header prints "I Semester (Section-A)"
+      - {page: 5, subject: maths-1, class_section: B}   # the same test's Section B paper
+      - {page: 6, subject: maths-1, continues_previous: true}   # Section B's 2nd page: takes B
 ```
 
 Rules:
@@ -55,8 +58,16 @@ Rules:
 - `rotation` (0/90/180/270, clockwise) is optional; without it the model detects rotation on its own.
   With it, the page is turned that way and the model is not asked (the intake desk writes `rotation: 0`:
   its PDFs are already upright).
-- Two papers of one subject in one exam (two sections of one sitting) are refused by `intake check` and
-  the pipeline: skip one with its reason.
+- `class_section` (one capital letter, `A` to `Z`) is for a test that has a separate paper per class
+  section and prints it ("I Semester (Section-A)", "(Section B)"). Its papers are one sitting, so they
+  share one exam id (that is what makes them one sitting; one PDF or two does not matter); put
+  `class_section` on the first page of each paper. A `continues_previous` page takes its paper's
+  section (writing the same letter again is fine, another letter is an error). Set it only when the paper prints its class section: a "SECTION A" heading
+  inside a paper is a part of that paper, not a class section.
+- In one exam a subject has either one paper with no `class_section`, or several papers each with its
+  own letter. `intake check` and the pipeline refuse two papers with no letter, two with the same
+  letter, and a paper with no letter next to a lettered one. A paper photographed twice is still one
+  paper: skip the copy with its reason, or mark a page that continues a paper `continues_previous`.
 - `notes` are for people and the eval; the pipeline never reads them.
 - Use real coordinates for the college (e.g. from OpenStreetMap).
 

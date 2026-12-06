@@ -96,6 +96,10 @@ The step bar at the top shows what is done and the one thing to do next: **Open*
   that test and year (`mst1-2023-24`, `date: null`) and the site shows it under that year. A paper with
   no year at all is No year printed (above).
 - **Continues the previous page** (`C`) for a paper's second page: it takes that paper's subject and exam.
+- **Section** (A, B, ...) only for a test that has a separate paper per class section and prints it in
+  the header ("I Semester (Section-A)", "(Section B)"). Set it on the first page of each paper; a page
+  that continues a paper takes its section. Leave it empty otherwise: a "SECTION A" heading inside a
+  paper is a part of that paper, not a class section.
 
 Keys: `←` `→` move, `A` accept the suggestion and go on, `N` no year printed (with the suggestion's
 course, subject and exam) and go on, `U` use, `S` skip, `H` held back,
@@ -131,15 +135,20 @@ course takes the course and semester of the page before it.
     "Numerical Analysis": the model says whether they are one subject. If yes, the paper goes to that
     subject and the other name becomes its alias. Two names that both have a paper in one sitting
     (the same test of the same year) are never one subject, nor are two parts of a series
-    ("Mathematics II", "Mathematics III"): those are not even asked. Other spellings of one name
-    ("Maths-II (IT-201)", "Data structure" / "Data Structures") match without the model.
+    ("Mathematics II", "Mathematics III"): those are not even asked. Two papers that print different
+    class sections (Section A and Section B of one test) are separate places in a sitting, so their
+    names are asked. Other spellings of one name ("Maths-II (IT-201)", "Data structure" / "Data
+    Structures") match without the model.
   - *A subject that is not printed.* The model is shown how the paper's questions begin and the
     semester's subjects (each with how some of its own questions begin) and names the one it is for.
-    Subjects that already have a paper in that sitting are left out. The paper is no longer held
-    back for "no subject"; whatever else is missing still holds it.
+    Subjects that already have a paper in that sitting are left out, unless that paper prints another
+    class section: a test's Section A paper does not rule out its subject for Section B. The paper is
+    no longer held back for "no subject"; whatever else is missing still holds it.
   - *One paper photographed twice* (no model). Two pages whose questions begin the same way are one
     paper: the copy that prints less is suggested **Skip**, so the one that prints the year stays.
-    When both print a year and the years differ, both are kept (the questions were set again).
+    When both print a year and the years differ, both are kept (the questions were set again). When
+    they print different class sections, both are kept too, with a note: the Section A and B papers
+    of one test may ask much the same.
 
   A page whose subject was worked out, with nothing else in doubt, goes in with **Accept all sure
   pages** (the dialog says how many), and its note ("subject not printed: worked out from the
@@ -217,9 +226,15 @@ picks up where it stopped.
 Runs go one at a time. **Run the pipeline** pressed during a run puts that manifest in a queue: it
 starts when the runs before it have ended (finished or failed), so several semesters can be left to
 run one after another, overnight say. Stop also drops the ones waiting.
-A manifest with two papers of one subject in one exam (Section A and Section B of the same sitting)
-is not run: their questions would get the same ids and none could be grouped. `intake check` and the
-run both say which; skip one with its reason, or mark a page that continues a paper `continues_previous`.
+**Section A and Section B of one sitting** are both kept: set **Section** on the first page of each
+paper (in the manifest, `class_section: A` and `class_section: B` on those pages). They share one
+exam id, since they are one sitting (the exam id says so, not the PDF: one PDF or two does not
+matter); the site shows each as its own paper ("End Sem Jan 2026 · Section B") and Likely topics
+counts the sitting once. Set it only when the paper prints its section. One paper photographed twice is still a copy: skip it. A manifest with two papers of one
+subject in one exam that do not each have their own section (two with none, two with the same letter,
+or one with none next to a lettered one) is not run: their questions could get the same ids. `intake
+check` and the run both say which; set the section a paper prints, skip a copy with its reason, or mark
+a page that continues a paper `continues_previous`.
 
 ## 1. Download the uploads
 
@@ -303,6 +318,9 @@ Then open `manifest.yaml` and replace every `TODO`:
   Use the subject names from the responses sheet and the paper headers.
 - **files:** for each PDF, its `exam` id, and each page's `subject` id.
   - A paper's second page: `{page: 2, subject: data-structures, continues_previous: true}`.
+  - A test with a separate paper per class section, printed in the header ("Section-A", "Section B"):
+    `class_section: A` on the first page of the Section A paper and `class_section: B` on the first page
+    of Section B's, in the same exam. Only when the paper prints it.
   - An upside-down photo: add `rotation: 180` (the model also detects this itself).
 
 The format, with examples: [skills/pyq-atlas/references/manifest.md](skills/pyq-atlas/references/manifest.md).
