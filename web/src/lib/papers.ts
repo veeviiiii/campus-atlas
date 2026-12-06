@@ -1,5 +1,5 @@
-// Pure helpers that turn a pack's topic tree back into papers (one per exam), in paper order.
-// Safe on the server and the client.
+// Pure helpers that turn a pack's topic tree back into papers (one per exam, or one per class section
+// when a sitting had a paper per section), in paper order. Safe on the server and the client.
 
 import type { Pack, Question, Subject, Topic, Unit } from "./types";
 
@@ -119,9 +119,15 @@ export function examsSummary(exams: Exam[]): string {
     .join(" · ");
 }
 
-/** Extraction order on the paper: "physics-1-end-q12" -> 12. Display only, never used for matching. */
+/** Extraction order on the paper: "physics-1-end-q12" -> 12, "logic-end-b-q3" -> 3. Display only, never used for matching. */
 export function questionOrder(q: Question): number {
   return Number(/-q(\d+)$/.exec(q.id)?.[1] ?? 0);
+}
+
+/** A paper's name with its class section: "End Sem 2024-25 · Section B". Just the label for a sitting's
+ *  only paper (no section), so packs without sections read as before. */
+export function withSection(label: string, section: string | null | undefined): string {
+  return section ? `${label} · Section ${section}` : label;
 }
 
 export interface PlacedQuestion {
@@ -132,6 +138,7 @@ export interface PlacedQuestion {
 
 export interface Paper {
   exam: Exam;
+  section: string | null; // class section ("B") when the sitting had a paper per section (schema 1.5+); null for its only paper
   questions: PlacedQuestion[];
   pages: string[]; // page_refs, e.g. "End_sem_pyq_sem1.pdf#p5"
 }
@@ -140,33 +147,69 @@ export function placedQuestions(subject: Subject): PlacedQuestion[] {
   return subject.units.flatMap((unit) => unit.topics.flatMap((topic) => topic.questions.map((q) => ({ q, topic, unit }))));
 }
 
-/** The exams this subject has a paper for (at least one question), oldest first. A pack's other exams don't count for it. */
+/** The class sections this subject's papers were set for, "A", "B", ...; empty when every sitting had one paper. */
+export function classSections(subject: Subject): string[] {
+  return [...new Set(placedQuestions(subject).flatMap(({ q }) => (q.class_section ? [q.class_section] : [])))].sort();
+}
+
+/** The exams this subject has a paper for (at least one question), oldest first. A pack's other exams don't count for it.
+ *  An exam is one sitting: its Section A and B papers count once. */
 export function subjectExams(exams: Exam[], subject: Subject): Exam[] {
   const asked = new Set(placedQuestions(subject).map(({ q }) => q.exam));
   return inOrder(exams).filter((e) => asked.has(e.id));
 }
 
-/** One paper per exam that has questions for this subject, newest exam first. */
+/** One exam's papers: one, or one per class section, Section A first. Each numbered from its own Q1. */
+function examPapers(exam: Exam, all: PlacedQuestion[]): Paper[] {
+  const mine = all.filter((p) => p.q.exam === exam.id);
+  const sections = [...new Set(mine.map((p) => p.q.class_section ?? null))].sort((a, b) => (a ?? "").localeCompare(b ?? ""));
+  return sections.map((section) => {
+    const questions = mine.filter((p) => (p.q.class_section ?? null) === section).sort((a, b) => questionOrder(a.q) - questionOrder(b.q));
+    const pages = [...new Set(questions.map((p) => p.q.page_ref).filter(Boolean))].sort();
+    return { exam, section, questions, pages };
+  });
+}
+
+/** This subject's papers, oldest exam first; within an exam, Section A before Section B. */
+export function papersInOrder(exams: Exam[], subject: Subject): Paper[] {
+  const all = placedQuestions(subject);
+  return inOrder(exams).flatMap((exam) => examPapers(exam, all));
+}
+
+/** This subject's papers, newest exam first: one per exam that has questions for it, or one per class
+ *  section, Section A still before Section B. */
 export function papersOf(exams: Exam[], subject: Subject): Paper[] {
   const all = placedQuestions(subject);
   return inOrder(exams)
-    .map((exam) => {
-      const questions = all.filter((p) => p.q.exam === exam.id).sort((a, b) => questionOrder(a.q) - questionOrder(b.q));
-      const pages = [...new Set(questions.map((p) => p.q.page_ref).filter(Boolean))].sort();
-      return { exam, questions, pages };
-    })
-    .filter((p) => p.questions.length > 0)
-    .reverse();
+    .reverse()
+    .flatMap((exam) => examPapers(exam, all));
 }
 
-/** Reverse repeat links: question id -> the latest exam that asked it again, and how closely. */
-export function cameBackMap(exams: Exam[], subject: Subject): Map<string, { exam: string; type: string }> {
+/** How closely a later question repeats an earlier one: word for word (exact) beats nearly the same
+ *  (near), which beats the same topic. Unknown types count 0. */
+export const REPEAT_STRENGTH: Record<string, number> = { exact: 3, near: 2, "same-topic": 1 };
+
+/** Where a question was asked again: the exam id, how closely, and the class section of the paper when the sitting had several. */
+export interface CameBack {
+  exam: string;
+  type: string;
+  class_section?: string;
+}
+
+/** Reverse repeat links: question id -> the latest exam that asked it again, and how closely. When
+ *  several questions of that exam asked it again, the closest repeat wins, whatever their order. When
+ *  both section papers of that exam asked it again, no section is named: it came back in the exam. */
+export function cameBackMap(exams: Exam[], subject: Subject): Map<string, CameBack> {
   const rank = new Map(inOrder(exams).map((e, i) => [e.id, i]));
-  const map = new Map<string, { exam: string; type: string }>();
+  const map = new Map<string, CameBack>();
   for (const { q } of placedQuestions(subject))
     for (const r of q.repeat_of) {
       const seen = map.get(r.id);
-      if (!seen || (rank.get(q.exam) ?? 0) >= (rank.get(seen.exam) ?? 0)) map.set(r.id, { exam: q.exam, type: r.type });
+      if (seen && (rank.get(q.exam) ?? 0) < (rank.get(seen.exam) ?? 0)) continue;
+      const again = seen?.exam === q.exam; // the same exam met again: another of its questions, or its other section's paper
+      const both = again && seen.class_section !== q.class_section;
+      const type = again && (REPEAT_STRENGTH[seen.type] ?? 0) > (REPEAT_STRENGTH[r.type] ?? 0) ? seen.type : r.type;
+      map.set(r.id, { exam: q.exam, type, ...(q.class_section && !both ? { class_section: q.class_section } : {}) });
     }
   return map;
 }

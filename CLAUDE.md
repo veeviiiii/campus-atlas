@@ -18,7 +18,7 @@ sentence. We are now turning it into a simple, useful product. When in doubt, cu
    ("asked in 2 of 3 exams", "came back from MST-2 in the End Sem, word for word", "12 marks").
    Honesty rule: with fewer than 3 years of papers this is a frequency score, NOT machine learning,
    and the UI must say what it is based on. It counts only the subject's own papers (not every exam
-   of the semester); a subject with fewer than 3 papers lists its topics with no score and no ranking. A learned model only once there are 3+ years, and only
+   of the semester); a subject with fewer than 3 exams (a sitting's Section A and B papers count as one) lists its topics with no score and no ranking. A learned model only once there are 3+ years, and only
    with a backtest (predict last year's End Sem from earlier years, publish the hit rate).
 3. **Notes exchange (phase 3, not built yet).** Upload notes or request them, tagged by subject and
    topic. Topics are shared across departments, so a request reaches students in other departments
@@ -46,17 +46,19 @@ to navigate.
    goes in <kind>-undated (end-undated-2 for a second one of the same subject), date and session
    null, shown under "Year not printed" and never placed before or after another paper; a subject
    the syllabus moved keeps all its papers in the semester it is in now, the older ones with
-   set_in_semester and ids like end-2025-26-sem5, shown as "End Sem (Sem 5)"); collect older
-   papers from seniors. <- current
+   set_in_semester and ids like end-2025-26-sem5, shown as "End Sem (Sem 5)"; a sitting split by
+   class section keeps each section's paper in its one exam, class_section on the page, shown as
+   "End Sem · Section B"); collect older papers from seniors. <- current
 3. Community: sign-in, PYQ uploads into a review queue (an admin approves, then the pipeline runs),
    notes exchange. Papers come in on /upload/ (piece A, below) or through a Google Form owned by the maintainer (link in
    web/src/lib/site.ts, shown on /send/); the maintainer runs the pipeline on the uploads
    (ADDING-PAPERS.md; pipeline/intake.py makes PDFs from photos and writes and checks the manifest;
    the intake desk, pipeline/desk, sorts a pile page by page and suggests each page's fields. Its
    judge.py works out, as suggestions with a note saying how: a subject printed under another name
-   (model, words only; never two names with a paper in one sitting), a subject that is not printed
-   (model, from how the questions begin), and one paper photographed twice (no model). A year is
-   never worked out). Stack: Supabase (Postgres + Storage + Auth, free plan) with the Next.js site on Vercel.
+   (model, words only; never two names with a paper in one sitting, where a test's Section A and B
+   papers are separate places), a subject that is not printed (model, from how the questions begin),
+   and one paper photographed twice (no model; never two papers that print different class sections).
+   A year is never worked out). Stack: Supabase (Postgres + Storage + Auth, free plan) with the Next.js site on Vercel.
    Piece A is live (24 Nov 2026): Google sign-in and the upload form on /upload/, "My uploads",
    the database rules (supabase/migrations/0001_uploads.sql; 0002_keep_alive.sql plus a daily GitHub
    Action keep the free project from being paused) and pipeline/fetch_uploads.py, which
@@ -152,11 +154,12 @@ D. Tests (no API key, no model calls): `python -m unittest discover -s pipeline/
    (needs its keys in web/.env.test.local; skipped without them, never part of CI).
    .github/workflows/check.yml runs both on pushes to main and on pull requests.
 
-Pack schema 1.4 (packs/<college>/<course>-sem<N>.json, all years): college, course, sources.exams
+Pack schema 1.5 (packs/<college>/<course>-sem<N>.json, all years): college, course, sources.exams
 [{id, name, date, session, set_in_semester?}] (date null with a session for a paper that prints no date;
 date and session null for a paper with no year printed, so test session, not date, for that;
 set_in_semester only for a paper set in another semester), subjects[] -> units[] (blind_spot) -> topics[] (exams_count, is_repeat, total_marks,
-questions[] with id, exam, text, marks, has_table, table_markdown, sub_parts, page_ref,
+questions[] with id, exam, class_section? (only on a sitting split by class section; ids other than
+Section A's get the letter, e.g. x-end-b-q3), text, marks, has_table, table_markdown, sub_parts, page_ref,
 repeat_of [{id, type: exact|near|same-topic}], confidence), unsure[], stats, harness (models, eval).
 Full reference: skills/pyq-atlas/references/pack-schema.md. Page photos: packs/<college>/pages/*.jpg.
 

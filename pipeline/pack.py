@@ -47,15 +47,26 @@ def printed_question_key(q: dict) -> tuple:
 
 
 def topic_marks(qs: list[dict]) -> float:
-    seen = {printed_question_key(q): q.get("marks") or 0 for q in qs}
-    total = sum(seen.values())
+    """Marks of the topic, each exam counted once: a sitting with a paper per class section counts its
+    heavier section paper (a student sat one of them), not both. With one paper per exam this is the sum
+    of every printed question, added in the same order as always."""
+    by_paper: dict[tuple, dict] = {}  # (exam, class_section) -> {printed question: marks}
+    for q in qs:
+        by_paper.setdefault((q["exam"], q.get("class_section")), {})[printed_question_key(q)] = q.get("marks") or 0
+    heaviest: dict[str, dict] = {}  # exam -> its heavier section paper
+    for (exam, _), seen in by_paper.items():
+        if exam not in heaviest or sum(seen.values()) > sum(heaviest[exam].values()):
+            heaviest[exam] = seen
+    total = sum(v for seen in heaviest.values() for v in seen.values())
     return int(total) if float(total).is_integer() else round(total, 1)
 
 
 def came_back(exams: set[str], order: dict[str, int]) -> bool:
     """An End Sem asked it after an earlier paper had: that year's mid-sems, or any earlier year.
     A paper with no year printed has no place in time, so it counts only where the order cannot
-    matter: two End Sems are two sittings, so whichever came second asked it again."""
+    matter: two End Sems are two sittings, so whichever came second asked it again.
+    `exams` are exam ids, so it counts sittings: the Section A and B papers of one exam are one exam,
+    and a topic asked in both never came back."""
     if sum(exam_kind(e) == "end" for e in exams) >= 2:
         return True
     dated = [e for e in exams if not is_undated(e)]
@@ -78,6 +89,28 @@ def load_subject(m: dict, sid: str) -> tuple[dict, dict, list[dict]]:
     return ex, subj, [q for p in ex["papers"] for q in p["questions"]]
 
 
+def stale_sections(m: dict, ex: dict, sid: str) -> list[dict]:
+    """Unsure items for extracted papers whose class_section is not the manifest's any more (it was
+    edited after the extract stage): their question ids and sections stay the old ones until that stage
+    runs again for them. Every page of the paper is checked, as a continuing page takes its paper's
+    letter: a page that now starts another section's paper, or a paper that now continues another
+    section's, is found too. Pages regrouped with no class_section on either side stay silent."""
+    now = {pg.ref: pg.class_section for pg in page_infos(m)}
+    out = []
+    for p in ex["papers"]:
+        refs = p.get("page_refs") or []
+        changed = [r for r in refs if r in now and now[r] != p.get("class_section")]
+        if not changed:
+            continue
+        was, wants = (f"Section {x}" if x else "no class_section" for x in (p.get("class_section"), now[changed[0]]))
+        where = "" if changed[0] == refs[0] else f" for {changed[0]}"
+        error = f"extracted as {was}, but the manifest now says {wants}{where}: run the extract stage for this paper again"
+        ref = ", ".join(p["page_refs"])
+        print(f"  {sid}: {ref}: {error}", flush=True)
+        out.append({"subject": sid, "page_ref": ref, "step": "manifest", "error": error, "raw": ""})
+    return out
+
+
 def group_all(m: dict, sids: list[str], workers: int) -> dict[str, tuple]:
     """Steps 7-8 for every subject at once (`workers` at a time): each is one long model call, often
     minutes of thinking, and one subject's grouping never depends on another's."""
@@ -94,7 +127,7 @@ def group_all(m: dict, sids: list[str], workers: int) -> dict[str, tuple]:
 def build_subject(m: dict, sid: str, workers: int, corr: Corrections | None = None, grouped: tuple | None = None) -> tuple[dict, list[dict], dict]:
     """One subject of the pack. `grouped` is its group_subject answer when group_all already asked for it."""
     ex, subj, questions = load_subject(m, sid)
-    unsure = [{**u, "subject": sid} for u in ex.get("unsure", [])]
+    unsure = [{**u, "subject": sid} for u in ex.get("unsure", [])] + stale_sections(m, ex, sid)
     order = exam_order(m)
     print(f"  {sid}: {len(questions)} questions", flush=True)
 
@@ -126,16 +159,20 @@ def build_subject(m: dict, sid: str, workers: int, corr: Corrections | None = No
         q["repeat_of"] = [r for r in q["repeat_of"] if r["id"] not in dropped_ids]
 
     def out_q(q: dict) -> dict:
-        keep = ("id", "exam", "text", "marks", "has_table", "table_markdown", "sub_parts", "is_or_choice", "page_ref", "repeat_of")
-        return {**{k: q.get(k) for k in keep}, "confidence": confidence(q), **({"corrected": True} if q.get("corrected") else {})}
+        keep = ("id", "exam", "class_section", "text", "marks", "has_table", "table_markdown", "sub_parts", "is_or_choice", "page_ref", "repeat_of")
+        out = {k: q.get(k) for k in keep if k != "class_section" or q.get(k)}  # class_section only on a section's paper
+        return {**out, "confidence": confidence(q), **({"corrected": True} if q.get("corrected") else {})}
 
     units = []
     for k, u in enumerate(grouping.units if grouping else [], start=1):
         topics = []
         for j, t in enumerate(u.topics, start=1):
-            qs = sorted((by_id[i] for i in t.question_ids if i not in dropped_ids), key=lambda q: (order[q["exam"]], q["id"]))
+            # oldest exam first; within an exam, the Section A paper before Section B
+            qs = sorted((by_id[i] for i in t.question_ids if i not in dropped_ids), key=lambda q: (order[q["exam"]], q.get("class_section") or "", q["id"]))
             if not qs:  # every question of the topic was dropped by a correction; the other ids keep their numbers
                 continue
+            # Exam ids are sittings: the Section A and B papers of one exam count as one exam here, in
+            # came_back, and in repeats (find_repeats never links two questions of one exam).
             exams = {q["exam"] for q in qs}
             topics.append({
                 "id": f"{sid}-u{k}-t{j}",
@@ -211,7 +248,7 @@ def build_pack(manifest_path: Path, workers: int = 4) -> Path:
     back = [(q, r) for q in all_q for r in q["repeat_of"] if exam_kind(q["exam"]) == "end" and r["id"] in placed]
     p = get_provider()
     pack = {
-        "schema_version": "1.4",
+        "schema_version": "1.5",
         "college": m["college"],
         "course": m["course"],
         "sources": {

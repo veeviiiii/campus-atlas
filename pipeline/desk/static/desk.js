@@ -7,8 +7,9 @@
 const $ = (sel, el = document) => el.querySelector(sel);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const MIXED = "\u0000mixed";
-const INHERITED = ["status", "reason", "course", "semester", "subject", "kind", "session"];
-const PAPER_FIELDS = ["course", "semester", "subject", "kind", "session"];
+const INHERITED = ["status", "reason", "course", "semester", "subject", "kind", "session", "class_section"];
+const PAPER_FIELDS = ["course", "semester", "subject", "kind", "session"]; // what every paper needs; class_section is only for some
+const SECTIONS = ["A", "B", "C", "D"]; // class sections: a sitting with a paper per section ("I Semester (Section-B)")
 const UNDATED = "undated"; // the session of a paper that prints no year anywhere
 
 const S = {
@@ -78,7 +79,7 @@ const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
 // ------------------------------------------------------------------ the decisions
 
-const blankPart = () => ({ status: "todo", reason: "", note: "", continues: false, course: "", semester: null, subject: "", kind: "", session: "", rotation: 0 });
+const blankPart = () => ({ status: "todo", reason: "", note: "", continues: false, course: "", semester: null, subject: "", kind: "", session: "", rotation: 0, class_section: "" });
 const splitKey = (key) => [key.slice(0, key.lastIndexOf("#")), Number(key.slice(key.lastIndexOf("#") + 1))];
 const pieceKey = (id) => id.slice(0, id.lastIndexOf(":"));
 
@@ -201,7 +202,8 @@ function chip(p) {
   const d = p.d;
   if (d.status === "todo") return "to do";
   if (d.status === "skip") return "skip" + (d.reason ? `: ${d.reason}` : "");
-  const where = [d.semester ? `S${d.semester}` : "", kindName(d.kind), d.session ? (d.session === UNDATED ? "no year" : d.session.slice(2)) : "", d.subject ? subjectName(d.course, d.semester, d.subject) : ""].filter(Boolean).join(" · ");
+  const where = [d.semester ? `S${d.semester}` : "", kindName(d.kind), d.session ? (d.session === UNDATED ? "no year" : d.session.slice(2)) : "", d.subject ? subjectName(d.course, d.semester, d.subject) : "",
+    d.class_section ? `Sec ${d.class_section}` : ""].filter(Boolean).join(" · ");
   if (d.status === "held") return `held: ${d.reason || "?"}` + (where ? ` · ${where}` : "");
   return (p.raw.continues ? "↳ " : "") + (where || "use");
 }
@@ -396,6 +398,7 @@ function fieldsHTML(ps) {
   const dis = locked ? "disabled" : "";
   const status = v("status"), cont = common(ps.map((p) => p.raw.continues));
   const c = v("course"), sem = v("semester"), subj = v("subject"), kind = v("kind"), session = v("session");
+  const section = common(ps.map((p) => p.d.class_section || ""));
   if (c !== MIXED && sem !== MIXED) ensureManifest(c, sem);
   const problems = ps.map((p) => S.problems[p.id]).filter(Boolean);
 
@@ -405,6 +408,8 @@ function fieldsHTML(ps) {
   const courseSel = `<select data-f="course" ${dis}>${mixedOpt(c)}${opt("", "— course —", c)}${schools.map((sc) => `<optgroup label="${esc(sc)}">${S.info.courses.filter((x) => x.school === sc).map((x) => opt(x.id, x.name, c)).join("")}</optgroup>`).join("")}</select>`;
   const nSem = c !== MIXED && course(c) ? course(c).semesters : 10;
   const semSel = `<select data-f="semester" ${dis}>${mixedOpt(sem)}${opt("", "—", sem === null ? "" : sem)}${Array.from({ length: nSem }, (_, i) => opt(String(i + 1), `Semester ${i + 1}`, sem === MIXED ? null : String(sem))).join("")}</select>`;
+  const letters = section && section !== MIXED && !SECTIONS.includes(section) ? [...SECTIONS, section] : SECTIONS; // a letter set in the file stays shown
+  const sectionSel = `<select data-f="class_section" ${dis}>${mixedOpt(section)}${opt("", "— none —", section)}${letters.map((x) => opt(x, `Section ${x}`, section)).join("")}</select>`;
 
   let subjectRow;
   if (c === MIXED || sem === MIXED || !c || !sem) {
@@ -441,6 +446,8 @@ function fieldsHTML(ps) {
       <span class="hint error" id="session-hint">${sessionHint(ps)}</span>
       <label>Date</label><div id="date-cell">${dateCellHTML(ps)}</div>
       <span class="hint" id="date-hint">${dateHint(ps)}</span>
+      <label>Section</label>${sectionSel}
+      <span class="hint">Only when the paper prints a class section, e.g. (Section-B). Blank for most papers.</span>
       <label>Note</label><textarea data-f="note" rows="1" placeholder="${v("note") === MIXED ? "— mixed —" : "optional; goes into the manifest as a comment"}">${v("note") === MIXED ? "" : esc(v("note"))}</textarea>
     </div>
     <datalist id="sessions">${sessions.map((s) => `<option value="${esc(s)}">`).join("")}</datalist>
@@ -530,7 +537,7 @@ function sugLine(s) {
   if (s.continues) return "Continues the paper before it";
   if (s.status === "todo") return "Nothing to suggest";
   const bits = [course(s.course) ? course(s.course).name : "", s.semester ? `Semester ${s.semester}` : "", s.subject ? subjectName(s.course, s.semester, s.subject) : "",
-    kindName(s.kind), s.session === UNDATED ? "No year printed" : s.session, s.date ? `date ${s.date}` : ""].filter(Boolean).map(esc).join(" · ");
+    kindName(s.kind), s.session === UNDATED ? "No year printed" : s.session, s.date ? `date ${s.date}` : "", s.class_section ? `Section ${s.class_section}` : ""].filter(Boolean).map(esc).join(" · ");
   return s.status === "held" ? `Held back: ${esc(s.reason)}${bits ? ` · ${bits}` : ""}` : `Use · ${bits}`;
 }
 
@@ -705,6 +712,16 @@ function fillable(key) {
 const fillablePages = () => (S.info ? pageKeys().filter((k) => fillable(k).length) : []);
 const MISSING = [["session", "no year"], ["kind", "no test number"], ["subject", "no subject"]];
 
+/** Put into a held-back part what gains() names. The suggested class section comes too, but only when
+ *  this fill took the paper's subject or course: then the section belongs to the same paper. A section
+ *  you set stays. */
+function fillFrom(part, s) {
+  const got = gains(part, s);
+  for (const f of got) part[f] = f === "subject" ? suggestedSubject(s) : s[f];
+  if ((got.includes("subject") || got.includes("course")) && s.class_section && !s.continues && !part.class_section) part.class_section = s.class_section;
+  return got;
+}
+
 /** Fill the empty fields of those held-back parts from their suggestion; what the maintainer set stays.
  *  A part with nothing missing any more is Use; the others stay held back, their reason saying what is
  *  still missing. Returns [filled, now use]. */
@@ -712,7 +729,7 @@ function fillHeld(keys) {
   let filled = 0, use = 0;
   for (const key of keys) for (const i of fillable(key)) {
     const s = S.sugs[key].parts[i], part = editPage(key).parts[i];
-    for (const f of gains(part, s)) part[f] = f === "subject" ? suggestedSubject(s) : s[f];
+    fillFrom(part, s);
     filled++;
     if (PAPER_FIELDS.every((f) => part[f]) && validSession(part.session)) {
       Object.assign(part, { status: "use", reason: "" });
@@ -763,7 +780,8 @@ function acceptPages(keys, dates = true) {
     pg.rotation = sug.rotation;
     if (sug.split !== pg.split) { pg.split = sug.split; pg.at = 0.5; }
     pg.parts = sug.parts.map((s, i) => ({ ...blankPart(), note: (pg.parts[i] || {}).note || workedNote(s), status: s.status, reason: s.reason, continues: s.continues,
-      course: s.course, semester: s.semester, subject: s.continues ? "" : suggestedSubject(s), kind: s.kind, session: s.session, rotation: s.rotation }));
+      course: s.course, semester: s.semester, subject: s.continues ? "" : suggestedSubject(s), kind: s.kind, session: s.session, rotation: s.rotation,
+      class_section: s.continues ? "" : s.class_section || "" }));
     if (dates) for (const s of sug.parts) suggestedDate(s);
     n++;
   }
@@ -802,7 +820,7 @@ function noYear() {
     const part = editPage(p.key).parts[p.part], sug = S.sugs[p.key];
     if (part.status === "skip") continue;
     const s = part.status === "held" && sug && sug.parts.length === pageOf(p.key).parts.length ? sug.parts[p.part] : null;
-    for (const f of gains(part, s)) part[f] = f === "subject" ? suggestedSubject(s) : s[f];
+    fillFrom(part, s);
     part.session = UNDATED;
     if (PAPER_FIELDS.every((f) => part[f])) Object.assign(part, { status: "use", reason: "" });
     else if (part.status !== "use") Object.assign(part, { status: "held", reason: MISSING.filter(([f]) => !part[f]).map(([, why]) => why).join(", ") });
@@ -907,7 +925,7 @@ function setField(f, value) {
       part.reason = "";
     }
     if (f === "course" && part.semester && course(value) && part.semester > course(value).semesters) part.semester = null;
-    if (PAPER_FIELDS.includes(f) && part.status === "todo" && value) part.status = "use";
+    if ((PAPER_FIELDS.includes(f) || f === "class_section") && part.status === "todo" && value) part.status = "use";
   }
   changed();
 }
@@ -1493,7 +1511,7 @@ function targetHTML(t) {
   const exams = t.exams.map((e) => `<li>${{ add: "+ add", update: "~ update", kept: "= already there:" }[e.state]} <code>${esc(e.id)}</code> ${esc(e.name)}, ${e.session === null ? "no year printed" : e.date === null ? `${esc(e.session)}, no date printed` : `${esc(e.date)} (${esc(e.session)})`}</li>`).join("");
   const subs = t.subjects.map((s) => `<li>+ add subject <code>${esc(s.id)}</code> ${esc(s.name)}${s.aliases.length ? ` (also: ${s.aliases.map(esc).join(", ")})` : ""}</li>`).join("");
   const files = t.files.map((f) => `<li><code>${esc(f.file)}</code> → <code>${esc(f.exam)}</code> (${esc(f.exam_name)}), ${f.pages.length} page${f.pages.length > 1 ? "s" : ""}${f.exists ? " <span class='muted'>(rewrites the desk's earlier copy)</span>" : ""}
-      <ul>${f.pages.map((p) => `<li class="small">p${p.page}: ${esc(subjectName(t.course, t.semester, p.subject))}${p.continues ? " (continued)" : ""} <span class="muted">← ${esc(p.label)}</span></li>`).join("")}</ul></li>`).join("");
+      <ul>${f.pages.map((p) => `<li class="small">p${p.page}: ${esc(subjectName(t.course, t.semester, p.subject))}${p.continues ? " (continued)" : p.class_section ? `, Section ${esc(p.class_section)}` : ""} <span class="muted">← ${esc(p.label)}</span></li>`).join("")}</ul></li>`).join("");
   const removed = t.remove.map((r) => `<li class="warn">− delete <code>${esc(r)}</code> (the desk wrote it before; no page goes there now)</li>`).join("");
   const held = t.held.map((h) => `<li class="warn small">${esc(h)}</li>`).join("");
   return `<div class="target"><b>${esc(t.course_name)}, Semester ${t.semester}</b> · <code>${esc(t.manifest)}</code> ${t.exists ? "" : `<span class="ok">(new manifest)</span>`}

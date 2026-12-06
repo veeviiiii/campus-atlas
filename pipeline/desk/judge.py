@@ -12,6 +12,11 @@ Three things, each only ever a suggestion with a note saying how it was reached:
 3. One paper photographed twice (no model): two parts whose questions begin the same way. The copy
    that prints less is suggested Skip, so the one that prints the year stays.
 
+Where a sitting has a paper per class section ("Section-A", "Section-B"), each section's paper is its own
+place in the sitting: a subject with a Section A paper in a test can still be the subject of that test's
+Section B paper, and two papers that print different sections are never one paper photographed twice.
+A paper whose section is not known counts as any of them, as before.
+
 The answers are kept in desk-decisions.json (`judged`) and, like every model answer, in
 data/work/cache. Nothing here decides anything: suggest.py shows it and the maintainer accepts it.
 """
@@ -25,7 +30,7 @@ from typing import Callable
 
 from pydantic import BaseModel
 
-from pipeline.desk.decisions import UNDATED, Desk
+from pipeline.desk.decisions import UNDATED, Desk, different_sections, pieces
 from pipeline.manifest import normalize
 from pipeline.validate import ask
 
@@ -111,6 +116,7 @@ class Seen:
     date: str = ""
     name: str = ""  # the subject as printed, when it matched no subject of the semester
     subject: str = ""  # a subject of the semester (its id)
+    class_section: str = ""  # "B" for a paper that prints "(Section-B)"; "" when none is known
     header: bool = True
     questions: list[str] = field(default_factory=list)
     order: int = 0
@@ -121,12 +127,25 @@ class Seen:
 
     def sittings(self) -> set[tuple]:
         """The sittings this paper may belong to: its test in its year when both are known, and in any
-        case its test within its file (one file of internals is most often one sitting)."""
-        out = {("f", self.source, self.kind)}
+        case its test within its file (one file of internals is most often one sitting). Each ends with
+        the paper's class section ("" when none is known): see same_sitting()."""
+        out = {("f", self.source, self.kind, self.class_section)}
         when = self.session if self.session and self.session != UNDATED else self.date
         if self.kind and when:
-            out.add(("s", self.kind, when))
+            out.add(("s", self.kind, when, self.class_section))
         return out
+
+
+def sitting(x) -> tuple:
+    """A sitting as a tuple ending with its class section; one given without a section has none."""
+    x = tuple(x)
+    return x if len(x) == 4 else (*x, "")
+
+
+def same_sitting(a: set[tuple], b: set[tuple]) -> bool:
+    """Two papers (or a subject's papers and a paper) in one sitting, so not one subject's: the same test,
+    unless both have a class section and the two differ (Section A and Section B of one test)."""
+    return any(x[:-1] == y[:-1] and not different_sections(x[-1], y[-1]) for x in a for y in b)
 
 
 @dataclass
@@ -156,7 +175,7 @@ def seen_parts(desk: Desk, keys: list[str], sugs: dict[str, dict]) -> list[Seen]
                 continue
             paper = (reads[i].get("paper") if i < len(reads) else None) or {}
             p = Seen(id=f"{key}:{i}", key=key, source=key[:key.rindex("#")], course=s["course"], semester=s["semester"], kind=s["kind"],
-                     session=s["session"], date=s["date"], name=s["new_subject"], subject=s["subject"],
+                     session=s["session"], date=s["date"], name=s["new_subject"], subject=s["subject"], class_section=s.get("class_section") or "",
                      header=not s["continues"], questions=[q for q in paper.get("questions") or [] if isinstance(q, str)], order=len(out))
             if decided:
                 d = pg.parts[i]
@@ -165,6 +184,8 @@ def seen_parts(desk: Desk, keys: list[str], sugs: dict[str, dict]) -> list[Seen]
                 for f in ("course", "semester", "kind", "session"):
                     if getattr(d, f):
                         setattr(p, f, getattr(d, f))
+                if d.status != "todo":
+                    p.class_section = d.class_section  # no section is a decision too
                 if d.subject:
                     p.subject, p.name = d.subject, ""
             out.append(p)
@@ -177,7 +198,7 @@ def candidates(where: str, parts: list[Seen], known: dict) -> list[Cand]:
     cands: dict[str, Cand] = {}
     for sub in known.get("subjects") or []:
         c = Cand(f"id:{sub['id']}", sub["name"], {name_key(n) for n in [sub["name"], *sub.get("aliases", [])]})
-        c.sittings |= {tuple(x) for x in known.get("sittings", {}).get(sub["id"], ())}
+        c.sittings |= {sitting(x) for x in known.get("sittings", {}).get(sub["id"], ())}
         c.samples = list(known.get("samples", {}).get(sub["id"], []))[:SAMPLES]
         cands[c.node] = c
     for p in parts:
@@ -248,12 +269,12 @@ def tasks(desk: Desk, keys: list[str], sugs: dict[str, dict], known_for: Callabl
             mine = next((c for c in cands if c.node == f"n:{name_key(p.name)}"), None)
             if mine is None or mine.order != p.order:  # asked once, for the first paper printing it
                 continue
-            others = [c for c in cands if c is not mine and not (c.sittings & mine.sittings) and not any(series_clash(p.name, n) for n in c.names)]
+            others = [c for c in cands if c is not mine and not same_sitting(c.sittings, mine.sittings) and not any(series_clash(p.name, n) for n in c.names)]
             if others:
                 out.append({"kind": "name", "where": p.where, "key": name_key(p.name), "name": mine.label, "questions": mine.samples,
                             "cands": others, "among": sorted(c.node for c in others)})
         elif not p.name and not p.subject and len(p.questions) >= MIN_QUESTIONS:
-            others = [c for c in cands if not (c.sittings & p.sittings())]
+            others = [c for c in cands if not same_sitting(c.sittings, p.sittings())]
             if others:
                 out.append({"kind": "subject", "id": p.id, "where": p.where, "questions": p.questions, "cands": others,
                             "among": sorted(c.node for c in others)})
@@ -335,11 +356,43 @@ def _label(key: str, i: int, n: int) -> str:
     return f'"{src}" page {page}' + (f" (part {i + 1})" if n > 1 else "")
 
 
+def _sections(desk: Desk, keys: list[str], out: dict[str, dict]) -> dict[str, str]:
+    """Each part's class section, by "<key>:<part>". A decided first page has the maintainer's; any other
+    first page has what its suggestion reads. A part that continues a paper (decided, or suggested: it
+    prints no header) has the section of the last first page before it that is used or held."""
+    decided = {p.id: p for p in pieces(desk, keys)}
+    sections: dict[str, str] = {}
+    last = ""
+    for key in keys:
+        sug, parts = out.get(key), desk.page(key).parts
+        n = len(sug["parts"]) if sug else len(parts)
+        for i in range(n):
+            p = decided.get(f"{key}:{i}") if len(parts) == n else None
+            if p is not None and p.decision.status != "todo":
+                d = p.decision
+                # a page that continues a paper has the section of the last first page (decided or suggested),
+                # also when that page is not decided yet: pieces() would join it to an earlier decided paper
+                section = last if d.continues else d.class_section
+                header, kept = not d.continues, d.status in ("use", "held")
+            elif sug:
+                s = sug["parts"][i]
+                section, header, kept = (last if s["continues"] else s.get("class_section") or ""), not s["continues"], s["status"] in ("use", "held")
+            else:
+                continue
+            sections[f"{key}:{i}"] = section
+            if header and kept:
+                last = section
+    return sections
+
+
 def mark_copies(desk: Desk, keys: list[str], out: dict[str, dict]) -> None:
     """Suggest Skip for the copy of a paper whose questions begin the same way as another part's. The
     copy that prints more (the year above all) is the one kept; of two that print the same, the first.
-    Two papers that print different years are both kept: the same questions were set again."""
-    seen: list[tuple[str, int, dict, list[str]]] = []
+    Two papers that print different years are both kept: the same questions were set again. So are two
+    that print different class sections: the Section A and B papers of one test may ask much the same.
+    A page that continues a paper has that paper's section (see _sections)."""
+    seen: list[tuple[str, int, dict, list[str], str]] = []
+    sections = _sections(desk, keys, out)
     for key in keys:
         sug = out.get(key)
         reads = (desk.reads.get(key) or {}).get("parts") or []
@@ -349,7 +402,8 @@ def mark_copies(desk: Desk, keys: list[str], out: dict[str, dict]) -> None:
             qs = ((reads[i].get("paper") if i < len(reads) else None) or {}).get("questions") or []
             if s["status"] not in ("use", "held") or len(qs) < COPY_MIN:
                 continue
-            for okey, oi, o, oqs in seen:
+            section = sections.get(f"{key}:{i}", "")
+            for okey, oi, o, oqs, osection in seen:
                 if o["status"] == "skip" or not same_questions(qs, oqs):
                     continue
                 if s["course"] and o["course"] and (s["course"], s["semester"]) != (o["course"], o["semester"]):
@@ -359,6 +413,11 @@ def mark_copies(desk: Desk, keys: list[str], out: dict[str, dict]) -> None:
                 if mine and theirs and mine != theirs:
                     s["notes"].append(f"the same questions as {there}, which prints {theirs}: set again in another year, so both are kept")
                     break
+                if different_sections(section, osection):  # and look on: a copy of this section's paper may come later
+                    note = f"the same questions as {there}, which is Section {osection}: another class section's paper, so both are kept"
+                    if note not in s["notes"]:
+                        s["notes"].append(note)
+                    continue
                 decided = any(p.status != "todo" for p in desk.page(okey).parts)
                 loser, loser_key, kept = (o, okey, here) if _printed(s) > _printed(o) and not decided else (s, key, there)
                 loser.update(status="skip", reason="duplicate", continues=False, likely=False,
@@ -368,7 +427,7 @@ def mark_copies(desk: Desk, keys: list[str], out: dict[str, dict]) -> None:
                 if len(out[loser_key]["parts"]) == 1:
                     out[loser_key]["duplicate"] = {"label": kept, "of": okey if loser is s else key, "by": "questions"}
                 break
-            seen.append((key, i, s, qs))
+            seen.append((key, i, s, qs, section))
     copy = False  # a page with no header after a copy continues that copy: it goes with it
     for key in keys:
         for s in (out.get(key) or {"parts": []})["parts"]:

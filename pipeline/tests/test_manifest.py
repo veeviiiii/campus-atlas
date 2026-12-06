@@ -1,6 +1,7 @@
 import unittest
 
-from pipeline.manifest import check_exams, exam_kind, exam_order, is_undated, match_exam, match_subject, normalize, papers, session_of, sessions
+from pipeline.manifest import (check_exams, exam_kind, exam_order, is_undated, match_exam, match_subject, normalize, page_infos, papers,
+                               same_sitting_twice, session_of, sessions)
 
 
 def manifest(exams=None, files=None):
@@ -260,6 +261,82 @@ class Papers(unittest.TestCase):
             ]
         )
         self.assertEqual([[p.page for p in paper.pages] for paper in papers(m)], [[1, 2], [3]])
+
+
+def end_pages(*pages):
+    """A manifest with one End Sem PDF holding these pages."""
+    return manifest(files=[{"file": "e.pdf", "exam": "end", "pages": list(pages)}])
+
+
+class ClassSections(unittest.TestCase):
+    """A sitting with one paper per class section: "I Semester (Section-A)" and "(Section-B)"."""
+
+    def test_a_and_b_in_one_exam_are_two_papers(self):
+        m = end_pages({"page": 1, "subject": "physics-1", "class_section": "A"}, {"page": 2, "subject": "physics-1", "class_section": "B"})
+        self.assertEqual([(p.subject, p.exam, p.class_section, [pg.page for pg in p.pages]) for p in papers(m)],
+                         [("physics-1", "end", "A", [1]), ("physics-1", "end", "B", [2])])
+        self.assertEqual(same_sitting_twice(m), [])
+
+    def test_a_continued_page_joins_only_its_own_section_and_takes_its_letter(self):
+        m = end_pages(
+            {"page": 1, "subject": "physics-1", "class_section": "A"},
+            {"page": 2, "subject": "physics-1", "continues_previous": True},
+            {"page": 3, "subject": "physics-1", "class_section": "B"},
+            {"page": 4, "subject": "physics-1", "continues_previous": True, "class_section": "B"},  # the same letter again: fine
+        )
+        self.assertEqual([p.class_section for p in page_infos(m)], ["A", "A", "B", "B"])
+        self.assertEqual([(p.class_section, [pg.page for pg in p.pages]) for p in papers(m)], [("A", [1, 2]), ("B", [3, 4])])
+        self.assertEqual(same_sitting_twice(m), [])
+        # A paper of another subject in between: the letter is not carried over to it.
+        m = end_pages({"page": 1, "subject": "physics-1", "class_section": "B"}, {"page": 2, "subject": "fundamentals-of-programming"})
+        self.assertEqual([p.class_section for p in page_infos(m)], ["B", None])
+
+    def test_a_continued_page_with_another_letter_is_refused(self):
+        for first, second in (({"class_section": "A"}, {"class_section": "B"}), ({}, {"class_section": "B"})):
+            m = end_pages({"page": 1, "subject": "physics-1", **first}, {"page": 2, "subject": "physics-1", "continues_previous": True, **second})
+            with self.subTest(first=first), self.assertRaisesRegex(ValueError, "e.pdf page 2: continues a paper with"):
+                papers(m)
+
+    def test_a_class_section_is_one_capital_letter(self):
+        for bad in ("b", "Section B", "AB", "", 2, True):
+            m = end_pages({"page": 1, "subject": "physics-1", "class_section": bad})
+            with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, "should be one capital letter"):
+                page_infos(m)
+        self.assertEqual(page_infos(end_pages({"page": 1, "subject": "physics-1", "class_section": "C"}))[0].class_section, "C")
+
+    def test_one_paper_per_section_or_one_paper_with_none(self):
+        def clashes(*sections):
+            pages = [{"page": n, "subject": "physics-1", **({"class_section": s} if s else {})} for n, s in enumerate(sections, start=1)]
+            return same_sitting_twice(end_pages(*pages))
+
+        self.assertEqual(clashes("A", "B", "C"), [])
+        self.assertEqual(clashes(None), [])
+        # Two papers with no letter: it starts as it always did (the desk reads that start), and the rest
+        # names class_section, so a real Section B paper is given its letter, not skipped.
+        self.assertEqual(clashes(None, None), [
+            "physics-1 has two papers in exam end (e.pdf#p1, and e.pdf#p2): the pipeline keeps one paper of a subject per "
+            "exam, or one per class section. If the second page continues the first paper, mark it continues_previous: true; "
+            "if the two papers print different class sections (\"Section-A\", \"Section-B\"), give each its class_section on "
+            "its first page; if it is the same paper twice, skip one with its reason"])
+        [same] = clashes("A", "A")
+        self.assertTrue(same.startswith("physics-1 has two Section A papers in exam end (e.pdf#p1, and e.pdf#p2)"), same)
+        [mixed] = clashes(None, "B")
+        self.assertTrue(mixed.startswith("physics-1 has a paper with no class_section and a Section B paper in exam end (e.pdf#p1, and e.pdf#p2)"), mixed)
+        [mixed] = clashes("B", None)
+        self.assertTrue(mixed.startswith("physics-1 has a Section B paper and a paper with no class_section in exam end (e.pdf#p1, and e.pdf#p2)"), mixed)
+        self.assertEqual(len(clashes("A", "B", "A", None)), 2)
+
+    def test_sections_are_per_exam_and_per_subject(self):
+        m = manifest(files=[
+            {"file": "m.pdf", "exam": "mst1", "pages": [{"page": 1, "subject": "physics-1"}]},  # one paper in MST-1
+            {"file": "e.pdf", "exam": "end", "pages": [
+                {"page": 1, "subject": "physics-1", "class_section": "A"},
+                {"page": 2, "subject": "fundamentals-of-programming"},
+                {"page": 3, "subject": "physics-1", "class_section": "B"},
+            ]},
+        ])
+        self.assertEqual(same_sitting_twice(m), [])
+        self.assertEqual([p.class_section for p in papers(m)], [None, "A", None, "B"])
 
 
 class Matching(unittest.TestCase):

@@ -6,7 +6,8 @@ picture. "Accept all sure pages" takes those in one go and leaves the doubtful o
 
 No model calls here (what the model was asked about subjects is kept by judge.py and only put in
 here). The printed exam title, subject, course, semester and date become an exam kind,
-a subject id, a course id, a semester, a session and an exam date, matched the way the pipeline
+a subject id, a course id, a semester, a session and an exam date (and a class section when the
+course or semester line prints one, "I Semester (Section-B)"), matched the way the pipeline
 matches them (subjects by name and aliases, never by course code). What cannot be matched stays
 empty, with a note saying what was printed. The maintainer accepts or changes every suggestion. What the paper does not print (often the year) is taken
 from the file's name and folders when they say it ('Sem 3 Int1 2k25.pdf'), with a note saying so. A
@@ -32,6 +33,9 @@ COURSE_STOP = {"and", "of", "in", "the", "with", "years", "year", "yrs", "yr", "
                "honours", "programme", "program", "course", "degree", "five", "four", "three"}
 SESSION = r"\b((?:19|20)\d{2})\s*[-–/]\s*(\d{4}|\d{2})\b"
 SKIP_FOR = {"answer sheet": "answer sheet"}  # any other kind that is not a question paper: "not a question paper"
+QUOTE = "'\"‘’“”"
+# "Section-B", "Section 'A'", "Sec. B", "SECTION: A"; a second letter after it ("Section A & B") is caught too
+CLASS_SECTION = re.compile(rf"\bsec(?:tion)?s?\b\.?\s*[-–—:]?\s*[{QUOTE}]?([a-z])(?![a-z0-9])[{QUOTE}]?(\s*(?:&|and|,|/|\+)\s*[{QUOTE}]?[a-z](?![a-z0-9]))?", re.I)
 
 
 def _number(tok: str) -> int | None:
@@ -99,6 +103,17 @@ def session_from_years(text: str | None) -> str | None:
     s = re.sub(r"(?<!\d)((?:19|20)\d{2})\s*[-–/]\s*(\d{2})(?!\d)", lambda m: f"{m[1]} {m[1][:2]}{m[2]}", s)  # batch 2023-28: 2028 too
     years = sorted({int(y) for y in re.findall(r"(?<!\d)((?:19|20)\d{2})(?!\d)", s)})
     return f"{years[0]}-{years[1] % 100:02d}" if len(years) == 2 and years[1] == years[0] + 1 else None
+
+
+def parse_class_section(text: str | None) -> str:
+    """The class section a header prints: "I Semester (Section-B)", "Section 'A'", "Sec. B" -> "B". "" when it
+    prints none, or a paper for two sections ("Section A & B"). Only for the course and semester lines,
+    never for question text (a question paper's own "SECTION A" heading is not a class section)."""
+    if not text:
+        return ""
+    hits = CLASS_SECTION.findall(text)
+    letters = {h[0].upper() for h in hits}
+    return letters.pop() if len(letters) == 1 and not any(h[1] for h in hits) else ""
 
 
 def session_from_year(year: int, semester: int | None, kind: str) -> str | None:
@@ -172,7 +187,7 @@ def match_course(name: str | None, courses: list[dict]) -> str | None:
 
 def _blank(rotation: int = 0) -> dict:
     return {"status": "todo", "reason": "", "continues": False, "course": "", "semester": None, "subject": "", "kind": "",
-            "session": "", "rotation": rotation, "date": "", "printed": "", "new_subject": "", "notes": [], "error": "", "sure": False,
+            "session": "", "class_section": "", "rotation": rotation, "date": "", "printed": "", "new_subject": "", "notes": [], "error": "", "sure": False,
             # what judge.py worked out: how ("questions" / "name"), the other name, and whether nothing else is in doubt
             "doubts": 0, "worked": "", "alias": "", "same_as": "", "likely": False}
 
@@ -200,7 +215,8 @@ def part_suggestion(reading: dict, ctx: dict, courses: list[dict], subjects_for:
     sems = {c["id"]: c["years"] * 2 for c in courses}
     doubts = 0  # things worked out from a guess or not matching what is printed
 
-    course = match_course(paper.get("course_name"), courses)
+    printed_course = paper.get("course_name")  # without its class section, "(Section-B)", which is not part of the course's name
+    course = match_course(CLASS_SECTION.sub(" ", printed_course) if printed_course else printed_course, courses)
     if not course and ctx.get("course"):
         course = ctx["course"]
         s["notes"].append("course as the page before" + (f' (printed: "{paper["course_name"]}")' if paper.get("course_name") else ""))
@@ -222,6 +238,8 @@ def part_suggestion(reading: dict, ctx: dict, courses: list[dict], subjects_for:
         sem = ctx["semester"]
         s["notes"].append("semester as the page before")
     s["semester"] = sem
+    # "I Semester (Section-B)": one class section's paper of its sitting. Read from these two header lines only.
+    s["class_section"] = parse_class_section(" · ".join(paper[k] for k in ("course_name", "semester") if paper.get(k)))
 
     s["kind"] = match_exam(paper.get("exam_title")) or ""
     if s["kind"] and named["kind"] and named["kind"] != s["kind"]:

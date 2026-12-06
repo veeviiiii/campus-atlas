@@ -135,6 +135,23 @@ class Decisions(unittest.TestCase):
         self.assertEqual((ps[3].decision.status, ps[3].decision.subject, ps[3].decision.note), ("use", "maths", "page 2"))
         self.assertEqual(ps[3].label, '"a.pdf" page 4')
 
+    def test_a_class_section_is_kept_checked_and_taken_by_continuing_pages(self):
+        desk = decisions.from_dict({"pages": {
+            "a.pdf#1": {"parts": [{"status": "use", "course": "bca", "semester": 1, "subject": "maths", "kind": "end", "session": "2024-25", "class_section": "B"}]},
+            "a.pdf#2": {"parts": [{"continues": True}]},
+            "a.pdf#3": {"parts": [{"status": "use", "class_section": None}]},  # null from the page: no section
+            "a.pdf#4": {"parts": [{"status": "skip"}]},  # a decisions file from before class sections
+        }})
+        self.assertEqual(decisions.from_dict(decisions.to_dict(desk)), desk)
+        ps = decisions.pieces(desk, [f"a.pdf#{n}" for n in range(1, 5)])
+        self.assertEqual([p.decision.class_section for p in ps], ["B", "B", "", ""])
+        self.assertEqual(desk.pages["a.pdf#2"].parts[0].class_section, "")  # taken from its paper, not stored on it
+        for bad in ("b", "Section B", "AB", " B", 2):
+            with self.assertRaises(ValueError, msg=bad):
+                decisions.from_dict({"pages": {"a.pdf#1": {"parts": [{"class_section": bad}]}}})
+        self.assertTrue(decisions.different_sections("A", "B"))
+        self.assertFalse(any(decisions.different_sections(a, b) for a, b in (("A", "A"), ("A", ""), ("", "B"), ("", ""), (None, "A"))))
+
 
 class Names(unittest.TestCase):
     def test_file_names(self):
@@ -493,6 +510,109 @@ class Write(unittest.TestCase):
         self.assertFalse(self.sem1.exists())
 
 
+SECTION_A = SEM5.replace("    exam: end-2024-25\n    pages:\n      - {page: 1, subject: maths}",
+                         "    exam: end-2024-25\n    pages:\n      - {page: 1, subject: maths, class_section: A}")
+
+
+class ClassSections(unittest.TestCase):
+    """A sitting with a paper per class section ("I Semester (Section-B)"): one exam, a class_section on each paper."""
+
+    setUp, write = Write.setUp, Write.write  # Write's temporary repo, without running Write's own tests again
+
+    def manifest(self, text: str = ""):
+        self.sem1.mkdir(parents=True)
+        (self.sem1 / "manifest.yaml").write_text(text or intake.template(CATALOG["courses"][0], 1).replace(
+            "subjects:\n  - id: TODO-subject-id\n    name: TODO Subject Name\n    aliases: []",
+            "subjects:\n  - id: maths\n    name: Mathematics\n    aliases: [Maths]"), encoding="utf-8")
+
+    def desk(self, *sections: str, session: str = "2024-25") -> Desk:
+        """One Mathematics End Sem paper per section given ("" for none), each on its own page of sections.pdf."""
+        make_pdf(self.src / "sections.pdf", len(sections))
+        use = {"status": "use", "course": "bca", "semester": 1, "subject": "maths", "kind": "end", "session": session}
+        return decisions.from_dict({"pages": {f"sections.pdf#{n}": {"parts": [{**use, "class_section": s}]} for n, s in enumerate(sections, start=1)}})
+
+    def plan(self, desk: Desk) -> export.Plan:
+        return export.make_plan(self.src, desk, list_sources(self.src)[0])
+
+    def test_section_a_and_b_papers_go_in_one_exam_and_pass_the_check(self):
+        from pipeline.manifest import load_manifest, papers
+
+        self.manifest()
+        desk = self.desk("A", "B", "")
+        desk.pages["sections.pdf#3"] = Page(parts=[Part(continues=True)])  # the Section B paper's second page
+        plan, results = self.write(desk)
+        self.assertEqual(plan.errors, [])
+        self.assertTrue(results[0]["ok"], results[0]["check"])
+        text = (self.sem1 / "manifest.yaml").read_text(encoding="utf-8")
+        self.assertIn("{page: 2, subject: maths, class_section: B, rotation: 0}", text)
+        [f] = yaml.safe_load(text)["files"]
+        self.assertEqual((f["file"], f["exam"]), ("bca-sem1_2024-25_end.pdf", "end"))
+        self.assertEqual(f["pages"], [{"page": 1, "subject": "maths", "class_section": "A", "rotation": 0},
+                                      {"page": 2, "subject": "maths", "class_section": "B", "rotation": 0},
+                                      {"page": 3, "subject": "maths", "continues_previous": True, "rotation": 0}])  # the letter only on a paper's first page
+        m = load_manifest(self.sem1 / "manifest.yaml")
+        self.assertEqual([(p.class_section, len(p.pages)) for p in papers(m)], [("A", 1), ("B", 2)])
+        pages = export.summary(plan)["targets"][0]["files"][0]["pages"]
+        self.assertEqual([(p["page"], p["class_section"], p["continues"]) for p in pages], [(1, "A", False), (2, "B", False), (3, "B", True)])
+
+    def test_two_papers_of_one_subject_sitting_and_section_stop_the_write(self):
+        self.manifest()
+        before = (self.sem1 / "manifest.yaml").read_text(encoding="utf-8")
+        for sections, says in ((("B", "B"), "maths has two Section B papers in exam end"),
+                               (("", ""), "maths has two papers in exam end"),  # as before, only now before anything is written
+                               (("", "B"), "maths has a paper with no class_section and a Section B paper in exam end"),
+                               (("A", "B", "A"), "maths has two Section A papers in exam end")):
+            with self.subTest(sections=sections):
+                plan, results = self.write(self.desk(*sections))
+                self.assertEqual(results, [])
+                [error] = plan.errors  # only its start (the pages, named as on the desk) and the desk's own last words: the pipeline's advice between may change
+                self.assertTrue(error["message"].startswith(f'{says} ("sections.pdf" page 1, and "sections.pdf" page {len(sections)}): '), error["message"])
+                self.assertTrue(error["message"].endswith(". On the desk: tick Continues, set each paper's Section, or Skip one"), error["message"])
+                self.assertEqual(error["piece"], f"sections.pdf#{len(sections)}:0")  # Show goes to the paper that clashes
+                self.assertEqual(list(self.sem1.glob("*.pdf")), [])
+                self.assertEqual((self.sem1 / "manifest.yaml").read_text(encoding="utf-8"), before)
+
+    def test_the_clash_names_the_first_page_of_a_paper(self):
+        self.manifest()
+        desk = self.desk("B", "", "B")
+        desk.pages["sections.pdf#2"] = Page(parts=[Part(continues=True)])
+        [error] = self.plan(desk).errors
+        self.assertTrue(error["message"].startswith('maths has two Section B papers in exam end ("sections.pdf" page 1, "sections.pdf" page 2, and "sections.pdf" page 3): '),
+                        error["message"])
+        desk = self.desk("B", "B", "")
+        desk.pages["sections.pdf#3"] = Page(parts=[Part(continues=True)])
+        [error] = self.plan(desk).errors
+        self.assertEqual(error["piece"], "sections.pdf#2:0")  # the second paper, by its first page
+
+    def test_papers_with_no_year_never_pair_by_section(self):
+        """Every no-year paper opens the next no-year sitting, whatever its section: nothing printed shows two
+        of them are one sitting. The Section A and B papers go in end-undated and end-undated-2."""
+        self.manifest()
+        plan, results = self.write(self.desk("A", "B", session="undated"))
+        self.assertEqual(plan.errors, [])
+        self.assertTrue(results[0]["ok"], results[0]["check"])
+        m = yaml.safe_load((self.sem1 / "manifest.yaml").read_text(encoding="utf-8"))
+        self.assertEqual({f["exam"]: [(p["page"], p.get("class_section")) for p in f["pages"]] for f in m["files"]},
+                         {"end-undated": [(1, "A")], "end-undated-2": [(1, "B")]})
+        self.assertEqual({e["id"]: (e["date"], e["session"]) for e in m["exams"]}, {"end-undated": (None, None), "end-undated-2": (None, None)})
+
+    def test_a_paper_the_manifest_has_warns_only_when_the_sections_clash(self):
+        self.manifest(SECTION_A)  # a Mathematics End Sem 2024-25 Section A paper, written by hand
+        make_pdf(self.sem1 / "bca-sem1_2025-26_mst1.pdf", 1)
+        make_pdf(self.sem1 / "bca-sem1_2024-25_end.pdf", 1)
+        rel = "data/raw/test-college/bca/sem1/manifest.yaml"
+        for section, warning in (("A", f"{rel} already has maths Section A in end-2024-25 (bca-sem1_2024-25_end.pdf p1): is this a duplicate?"),
+                                 ("", f"{rel} already has maths Section A in end-2024-25 (bca-sem1_2024-25_end.pdf p1): set this paper's Section, or is this a duplicate?"),
+                                 ("B", None)):
+            plan = self.plan(self.desk(section))
+            self.assertEqual([w["message"] for w in plan.warnings if "already has" in w["message"]], [warning] if warning else [], section)
+            self.assertEqual(plan.errors, [])  # a paper the desk did not write: a warning only, intake check says the rest
+        plan, results = self.write(self.desk("B"))
+        self.assertTrue(results[0]["ok"], results[0]["check"])
+        self.assertIn("end-2024-25", [f["exam"] for f in yaml.safe_load((self.sem1 / "manifest.yaml").read_text(encoding="utf-8"))["files"]
+                                      if f["file"] == "bca-sem1_2024-25_end_2.pdf"])
+
+
 class Server(Write):
     """The desk page's API, on a real local server."""
 
@@ -815,6 +935,16 @@ class Server(Write):
         self.assertEqual(json.loads(self.request("POST", "/api/read", {})[1])["judging"], 0)  # the other pages are read first; nothing is asked meanwhile
         self.wait(lambda: not status()["running"] and not status()["judging"]["running"])
         self.assertEqual(len(asked), 1)  # the same name on the pages read now is not asked about again
+
+    def test_the_sittings_judge_knows_carry_each_papers_class_section(self):
+        self.sem1.mkdir(parents=True)
+        two = SECTION_A.replace("      - {page: 1, subject: maths, class_section: A}",
+                                "      - {page: 1, subject: maths, class_section: A}\n      - {page: 2, subject: maths, continues_previous: true}")
+        (self.sem1 / "manifest.yaml").write_text(two, encoding="utf-8")
+        known = self.app.known("bca", 1)
+        self.assertEqual(known["sittings"], {"maths": {("s", "mst1", "2025-26", ""), ("s", "end", "2024-25", "A")}})
+        info = self.app.manifest_info("bca", 1)
+        self.assertEqual([(p["page"], p["class_section"]) for p in info["papers"] if p["exam"] == "end-2024-25"], [(1, "A"), (2, "A")])
 
     def test_reading_needs_a_key_but_nothing_else_does(self):
         from pipeline.desk import reader

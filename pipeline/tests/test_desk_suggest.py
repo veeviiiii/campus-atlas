@@ -85,6 +85,13 @@ class Parsing(unittest.TestCase):
         self.assertIsNone(suggest.session_from_year(2025, 5, "end"))  # December or January
         self.assertIsNone(suggest.session_from_year(2025, None, "mst1"))
 
+    def test_class_sections(self):
+        cases = {"I Semester (Section-A)": "A", "M.Tech (5 Years) I Semester (Section-B)": "B", "Section 'A'": "A", "Sec. B": "B",
+                 "SECTION: C": "C", "II Sem Sec-D": "D", "Section b": "B",
+                 "Section A & B": "", "Sections A and B": "", "Section A, B": "", "Section A and Section B": "",  # a paper for two sections
+                 "M.Tech. (AI & DS) 5 Yrs": "", "Second Semester": "", "Section of Data Science": "", "Sec 2": "", "": "", None: ""}
+        self.assertEqual({k: suggest.parse_class_section(k) for k in cases}, cases)
+
     def test_course_names_as_printed(self):
         cases = {"M.Tech. (AI & DS) 5 Yrs": "mtech-aids-dual", "M.Tech (AIDS) Integrated": "mtech-aids-dual",
                  "B.Tech + M.Tech Integrated (Artificial Intelligence & Data Science)": "mtech-aids-dual",
@@ -123,6 +130,22 @@ class Suggestions(unittest.TestCase):
         self.assertEqual((out["a.pdf#3"]["parts"][0]["status"], out["a.pdf#3"]["parts"][0]["reason"]), ("skip", "answer sheet"))
         self.assertEqual(out["a.pdf#4"]["parts"][0]["status"], "todo")  # nothing to accept; the page shows the error
         self.assertEqual(out["a.pdf#4"]["error"], "model call failed after retries")
+
+    def test_a_class_section_comes_from_the_course_or_semester_line_only(self):
+        head = dict(exam_title="Mid Semester Test-I", subject_name="Data Engineering", date="12/10/2024")
+        desk = decisions.Desk(reads={
+            "a.pdf#1": reading(("question paper", paper(**head, course_name="M.Tech. (AI & DS) 5 Yrs", semester="V Sem (Section-B)"))),
+            "a.pdf#2": reading(("question paper", paper(**head, course_name="M.Tech. (AI & DS) 5 Yrs Section-A", semester="V Sem"))),
+            # "SECTION A" headings inside the paper are parts of it, not a class section
+            "a.pdf#3": reading(("question paper", paper(**head, course_name="M.Tech. (AI & DS) 5 Yrs", semester="V Sem",
+                                                        questions=["SECTION A Answer any five questions", "Section B: explain in detail"]))),
+            "a.pdf#4": reading(("question paper", paper(has_header=False))),  # takes its paper's, as every continuing page
+        })
+        keys = [f"a.pdf#{n}" for n in range(1, 5)]
+        out = self.suggestions(desk, keys)
+        self.assertEqual([out[k]["parts"][0]["class_section"] for k in keys], ["B", "A", "", ""])
+        first = out["a.pdf#1"]["parts"][0]
+        self.assertEqual((first["semester"], first["subject"], first["sure"]), (5, "data-engineering", True))  # a printed section is no doubt
 
     def test_subjects_match_by_name_and_alias(self):
         desk = decisions.Desk(reads={"a.pdf#1": reading(("question paper", paper(exam_title="TEST-II", subject_name="DE", course_name="M.Tech (AIDS)",
