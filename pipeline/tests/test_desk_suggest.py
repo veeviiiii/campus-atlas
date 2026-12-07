@@ -205,6 +205,12 @@ class Suggestions(unittest.TestCase):
         s = self.suggestions(desk, ["a.pdf#1", "a.pdf#2"], {"a.pdf#2": one})["a.pdf#2"]["parts"][0]
         self.assertEqual((s["status"], s["sure"], s["likely"]), ("skip", False, False))  # not taken by "Accept all sure pages"
         self.assertIn('you skipped "a.pdf" page 1 in this folder (blurred): use this copy instead if it is the one to keep', s["notes"])
+        # Only one half of a split page skipped for a reason of its own (the other as a copy): still not sure.
+        desk.pages["a.pdf#1"] = decisions.from_dict({"pages": {"a.pdf#1": {"split": "h", "parts": [
+            {"status": "skip", "reason": "blurred"}, {"status": "skip", "reason": "duplicate"}]}}}).pages["a.pdf#1"]
+        s = self.suggestions(desk, ["a.pdf#1", "a.pdf#2"], {"a.pdf#2": one})["a.pdf#2"]["parts"][0]
+        self.assertEqual((s["status"], s["sure"], s["likely"]), ("skip", False, False))
+        self.assertIn('you skipped part of "a.pdf" page 1 in this folder (blurred): use this copy instead if it is the one to keep', s["notes"])
 
     def test_a_copy_of_a_page_skipped_as_a_copy_or_no_paper_is_skipped_too(self):
         """Page 1 skipped as a copy (it is already in data/raw/, say) or as no paper: the same photo again is skipped with it."""

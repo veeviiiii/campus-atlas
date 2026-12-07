@@ -103,7 +103,8 @@ The step bar at the top shows what is done and the one thing to do next: **Open*
   skipped page whose next pages are skipped with it, in case it is only a second photo. The suggestions
   say **second photo** for a page that looks the same as the page just before it, or whose questions
   begin the same way (only pages of no paper and other second photos of that page may come between), and
-  **duplicate** for any other copy: check those by hand when a page after one has Continues ticked.
+  **duplicate** for any other copy. A page with Continues ticked after a copy is never suggested as sure
+  (a copy may be matched wrongly): **Accept all sure pages** leaves it for you to check.
 - **Section** (A, B, ...) only for a test that has a separate paper per class section and prints it in
   the header ("I Semester (Section-A)", "(Section B)"). Set it on the first page of each paper; a page
   that continues a paper takes its section. Leave it empty otherwise: a "SECTION A" heading inside a
@@ -204,8 +205,8 @@ no cost) and suggests Skip for a page that is the same scan or photo as an earli
 or as a page already in `data/raw/`, even turned or saved again as JPEG: **second photo** when only
 pages of no paper and other second photos of it come between it and the page it copies, **duplicate**
 otherwise (see Continues, above). A copy of an answer sheet, or of a page that is not a question paper,
-gets that reason. If you skipped the earlier photo yourself for a reason of your own (blurred, say), the
-copy's Skip is not sure: use the copy instead if it is the one to keep. Two different photos of one
+gets that reason. If you skipped the earlier photo, or a part of it, yourself for a reason of your own
+(blurred, say), the copy's Skip is not sure: use the copy instead if it is the one to keep. Two different photos of one
 paper don't match by picture; once they have a subject and exam, Write warns that the manifest already
 has that subject in that exam.
 
