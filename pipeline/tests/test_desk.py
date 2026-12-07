@@ -689,8 +689,9 @@ class SkippedCopies(unittest.TestCase):
         # said once for the copy, at its first page that continues it, in case page 2 is only a second photo of page 1
         self.assertEqual(self.warnings(plan), [
             'is skipped, and so is any page that continues it: it continues "copies.pdf" page 2, which is skipped (duplicate). '
-            'If "copies.pdf" page 2 is only a second photo of the page just before it, give it the reason "second photo": '
-            "then this page goes on with the paper before it. If this page starts a paper of its own, untick Continues here"])
+            'If "copies.pdf" page 2 is only another photo of a page of the paper before it (not the first page of another copy), '
+            'give it the reason "second photo": then this page goes on with that paper. If this page starts a paper of its own, '
+            "untick Continues here"])
         self.assertEqual([w["piece"] for w in plan.warnings if w["message"] in self.warnings(plan)], ["copies.pdf#3:0"])
 
     def test_a_second_photo_or_a_page_of_no_paper_is_passed_over(self):

@@ -329,9 +329,8 @@ def suggestions(desk: Desk, keys: list[str], courses: list[dict], subjects_for: 
     decided: dict[str, list] = {}
     for p in pieces(desk, keys):
         decided.setdefault(p.key, []).append(p)
-    at = {k: n for n, k in enumerate(keys)}
     out, ctx = {}, {}
-    for n, key in enumerate(keys):
+    for key in keys:
         pg = desk.page(key)
         reading, dup = desk.reads.get(key), dupes.get(key)
         if reading or dup:
@@ -347,13 +346,16 @@ def suggestions(desk: Desk, keys: list[str], courses: list[dict], subjects_for: 
                 sug = {"model": "", "rotation": pg.rotation, "split": pg.split, "parts": [_blank(p.rotation) for p in pg.parts], "error": ""}
             if dup:
                 sug["duplicate"] = dup
-                # the page just before it photographed again (or the pages between are more photos of it): the
-                # paper's next page goes on with that paper; any other copy takes its next pages with it
                 of = dup["of"]
-                second = of in at and at[of] < n and all((dupes.get(k) or {}).get("of") == of for k in keys[at[of] + 1:n])
-                for s in sug["parts"]:
-                    s.update(status="skip", reason=SECOND_PHOTO if second else "duplicate", continues=False, sure=True)
-                    s["notes"].insert(0, f"looks the same as {dup['label']}" + (", the page just before it: a second photo" if second else ""))
+                if all(p.status == "skip" for p in desk.page(of).parts):  # the maintainer skipped the other photo: this one may be the one to keep
+                    for s in sug["parts"]:
+                        s["notes"].insert(0, f"looks the same as {dup['label']}, which is skipped: keep one of the two")
+                else:  # a second photo of the page before it (judge.second_photo), or the start of another copy
+                    second = judge.second_photo(desk, keys, out, (key, 0), (of, judge.part_count(desk, out, of) - 1))
+                    for s in sug["parts"]:
+                        s.update(status="skip", reason=SECOND_PHOTO if second else "duplicate", continues=False, sure=True)
+                        s["notes"].insert(0, f"looks the same as {dup['label']}"
+                                          + (": a second photo of it, so the paper's next page still goes with that paper" if second else ""))
             out[key] = sug
         if any(p.decision.status != "todo" for p in decided.get(key, [])):  # what the maintainer decided wins
             for p in decided[key]:

@@ -11,7 +11,7 @@ const INHERITED = ["status", "reason", "course", "semester", "subject", "kind", 
 const PAPER_FIELDS = ["course", "semester", "subject", "kind", "session"]; // what every paper needs; class_section is only for some
 const SECTIONS = ["A", "B", "C", "D"]; // class sections: a sitting with a paper per section ("I Semester (Section-B)")
 const UNDATED = "undated"; // the session of a paper that prints no year anywhere
-const SECOND_PHOTO = "second photo"; // the page just before it, photographed again (decisions.SECOND_PHOTO)
+const SECOND_PHOTO = "second photo"; // another photo of a page of the paper before it (decisions.SECOND_PHOTO)
 const PASSED_OVER = [SECOND_PHOTO, "answer sheet", "not a question paper"]; // skip reasons a continuing page reaches past (decisions.PASSED_OVER)
 
 const S = {
@@ -99,7 +99,7 @@ function editPage(key) {
 }
 
 /** A part that a later continuing part reaches past, to the paper before it (as decisions.passed_over): a page
- *  skipped as a second photo of the page just before it, or as no paper's page. Its reason says so. */
+ *  skipped as another photo of a page of the paper before it, or as no paper's page. Its reason says so. */
 const passedOver = (d) => d.status === "skip" && !d.continues && PASSED_OVER.includes(String(d.reason ?? "").trim().toLowerCase());
 
 /** Every part in order; a continuing part takes status, course, subject and exam from the part it follows
@@ -433,13 +433,16 @@ function fieldsHTML(ps) {
   const reasons = status === "skip" ? S.info.skip_reasons : status === "held" ? S.info.held_reasons : null;
   const reason = v("reason");
   const followsLabel = locked && ps.length === 1 ? label(ps[0].follows) : "";
-  const followed = locked ? ps.map((p) => p.follows) : [], one = ps.length === 1;
-  const followsStatus = followed.length ? common(followed.map((f) => f.d.status)) : "";
-  const withIt = followsStatus === "skip"
-    ? ` ${one ? "That page is skipped, so this one is too" : "The pages they continue are skipped, so these are too"}. `
-      + `If ${one ? "that page" : "one of them"} is only a second photo of the page just before it, give it the reason ${SECOND_PHOTO}: then ${one ? "this one goes" : "the page after it goes"} on with the paper before it. `
+  // where a continuing part goes is decided at its paper's first page (as export.make_plan): walk back to it
+  const head = (p) => { let f = p.follows; while (f.raw.continues && f.follows) f = f.follows; return f; };
+  const heads = locked ? ps.map(head) : [], one = ps.length === 1, direct = one && heads[0] === ps[0].follows;
+  const headStatus = heads.length ? common(heads.map((f) => f.d.status)) : "";
+  const first = direct ? "That page is" : one ? `Its paper starts at ${label(heads[0])}, which is` : "The papers they continue are";
+  const withIt = headStatus === "skip"
+    ? ` ${first} skipped, so ${one ? "this one is" : "these are"} too. `
+      + `If ${direct ? "that page" : one ? label(heads[0]) : "a paper's first page"} is only another photo of a page of the paper before it, give it the reason ${SECOND_PHOTO}: then ${one ? "this one goes" : "its pages go"} on with that paper. `
       + `Untick Continues if ${one ? "this page starts" : "one starts"} a paper of its own.`
-    : followsStatus === "todo" ? ` ${one ? "That page is" : "The pages they continue are"} not decided yet: decide ${one ? "it" : "them"} first, and ${one ? "this one goes" : "these go"} with ${one ? "it" : "them"}.` : "";
+    : headStatus === "todo" ? ` ${first} not decided yet, so ${one ? "this one is" : "these are"} not either: decide ${one ? "that page" : "their first pages"} first.` : "";
   const noPrev = ps.some((p) => p.raw.continues && !p.follows);
 
   return `
@@ -451,7 +454,7 @@ function fieldsHTML(ps) {
     ${noPrev ? `<p class="error small">There is no page of a paper before it to continue.</p>` : ""}
     ${reasons ? `<div class="field" id="reason-field"><label>Reason</label><div class="row">${reasons.map((r) => `<button type="button" class="small ${reason === r ? "on" : ""}" data-act="reason" data-reason="${esc(r)}" ${dis}>${esc(r)}</button>`).join("")}</div>
       <span></span><input type="text" data-f="reason" value="${reason === MIXED || reasons.includes(reason) ? "" : esc(reason)}" placeholder="${reason === MIXED ? "— mixed —" : "or in your own words"}" ${dis}>
-      ${status === "skip" ? `<span class="hint">Second photo: the page just before it, photographed again; the paper's next page still goes with that paper. Duplicate: another copy of a paper; the pages that continue it are skipped with it.</span>` : ""}</div>` : ""}
+      ${status === "skip" ? `<span class="hint">Second photo: another photo of a page of the paper before it; that paper's next page still goes on with it. Duplicate: the first page of another copy; the pages that continue it are skipped with it.</span>` : ""}</div>` : ""}
     <div class="field">
       <label>Course</label>${courseSel}
       <label>Semester</label>${semSel}

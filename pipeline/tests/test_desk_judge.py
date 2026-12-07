@@ -54,6 +54,13 @@ class Desk(unittest.TestCase):
     def after(self, desk, keys):
         return {k: v["parts"][0] for k, v in suggest.suggestions(desk, keys, COURSES, subjects_for, {}).items()}
 
+    def taken(self, desk, keys, dupes=None) -> list[tuple]:
+        """Every part as decisions.pieces() resolves it once each undecided page is taken as suggested: (status, the part it follows)."""
+        out = suggest.suggestions(desk, keys, COURSES, subjects_for, dupes or {})
+        pages = {k: Page(split=v["split"], parts=[Part(**{f: s[f] for f in Part.__dataclass_fields__ if f in s}) for s in v["parts"]]) for k, v in out.items()}
+        done = decisions.Desk(pages={**pages, **{k: pg for k, pg in desk.pages.items() if any(p.status != "todo" for p in pg.parts)}})
+        return [(p.decision.status, p.follows.id if p.follows else None) for p in decisions.pieces(done, keys)]
+
     def ask_all(self, desk, keys, replies):
         """Every open question put to a stand-in model and its answers kept, as the desk does after reading."""
         prov = StandIn(replies)
@@ -263,8 +270,10 @@ class Copies(Desk):
         self.assertEqual([(after[k]["status"], after[k]["continues"]) for k in keys[:2]], [("use", False), ("use", True)])
         self.assertEqual((after["two.pdf#1"]["status"], after["two.pdf#1"]["reason"], after["two.pdf#1"]["sure"]), ("skip", "duplicate", True))
         self.assertIn("one paper photographed twice", after["two.pdf#1"]["notes"][0])
-        # the page that continues the copy goes with it, and does not join the paper before
-        self.assertEqual((after["two.pdf#2"]["status"], after["two.pdf#2"]["continues"]), ("skip", False))
+        # the page that continues the copy keeps Continues and goes with it (skipped), so Write can point it out
+        self.assertEqual((after["two.pdf#2"]["status"], after["two.pdf#2"]["continues"]), ("use", True))
+        self.assertIn("continues a paper that is suggested Skip as a copy: it goes with that paper", after["two.pdf#2"]["notes"])
+        self.assertEqual(self.taken(desk, keys), [("use", None), ("use", "one.pdf#1:0"), ("skip", None), ("skip", "two.pdf#1:0")])
 
     def test_a_copy_right_after_the_page_it_copies_is_a_second_photo(self):
         """The page after it is that paper's next page, whichever photo it was taken with: it is not skipped."""
@@ -274,13 +283,42 @@ class Copies(Desk):
                                      "two.pdf#2": reading(("question paper", paper(has_header=False)))})
         after = self.after(desk, keys)
         self.assertEqual((after["two.pdf#1"]["status"], after["two.pdf#1"]["reason"], after["two.pdf#1"]["sure"]), ("skip", "second photo", True))
-        self.assertIn('its questions begin the same way as those of "one.pdf" page 1, the page just before it: a second photo of it',
-                      after["two.pdf#1"]["notes"])
+        self.assertIn('its questions begin the same way as those of "one.pdf" page 1: a second photo of it, so the paper\'s next page still '
+                      "goes with that paper", after["two.pdf#1"]["notes"])
         self.assertEqual((after["two.pdf#2"]["status"], after["two.pdf#2"]["continues"]), ("use", True))
-        # taken as suggested, the next page goes with page 1's paper
-        desk.pages = {k: Page(parts=[Part(**{f: after[k][f] for f in Part.__dataclass_fields__ if f in after[k]})]) for k in keys}
-        ps = decisions.pieces(desk, keys)
-        self.assertEqual([(p.decision.status, p.follows.key if p.follows else None) for p in ps], [("use", None), ("skip", None), ("use", "one.pdf#1")])
+        self.assertEqual(self.taken(desk, keys), [("use", None), ("skip", None), ("use", "one.pdf#1:0")])  # it goes with page 1's paper
+
+    def test_more_photos_of_a_page_with_others_between_are_second_photos(self):
+        first = page(subject="Mathematics II", date="10/03/2026", questions=CPP)
+        more = reading(("question paper", paper(has_header=False)))
+        keys = [f"p.pdf#{n}" for n in range(1, 6)]
+        # a third photo found by its questions; one after a copy found by its picture; one after an answer sheet
+        for reads, dupes in (({"p.pdf#2": first, "p.pdf#3": first, "p.pdf#4": first}, {}),
+                             ({"p.pdf#3": first, "p.pdf#4": first}, {"p.pdf#2": {"label": '"p.pdf" page 1 in this folder', "of": "p.pdf#1"}}),
+                             ({"p.pdf#2": reading(("answer sheet", None)), "p.pdf#3": first, "p.pdf#4": first}, {})):
+            desk = decisions.Desk(reads={"p.pdf#1": first, **reads, "p.pdf#5": more})
+            out = suggest.suggestions(desk, keys, COURSES, subjects_for, dupes)
+            self.assertEqual([out[k]["parts"][0]["reason"] for k in keys[1:4]][-2:], ["second photo"] * 2, dupes or reads["p.pdf#2"])
+            self.assertEqual(self.taken(desk, keys, dupes)[-1], ("use", "p.pdf#1:0"), dupes or reads["p.pdf#2"])
+
+    def test_both_halves_of_a_split_page_photographed_again_are_second_photos(self):
+        """Two half-sheet papers on one page, the page photographed again, then the lower paper's next page."""
+        half = lambda subject, qs: ("question paper", paper(exam_title="Internal Test I", subject_name=subject, date="10/03/2026", questions=qs, **HEAD))
+        two = reading(half("Mathematics II", CPP), half("NM", ROOTS), split="h")
+        keys = ["s.pdf#1", "s.pdf#2", "s.pdf#3"]
+        desk = decisions.Desk(reads={"s.pdf#1": two, "s.pdf#2": two, "s.pdf#3": reading(("question paper", paper(has_header=False)))})
+        out = suggest.suggestions(desk, keys, COURSES, subjects_for, {})
+        self.assertEqual([(s["status"], s["reason"]) for s in out["s.pdf#2"]["parts"]], [("skip", "second photo")] * 2)
+        self.assertEqual(self.taken(desk, keys)[-1], ("use", "s.pdf#1:1"))
+
+    def test_a_photo_the_maintainer_skipped_is_never_the_copy_kept(self):
+        """Page 1's first photo skipped (blurred): the retake after it is the one to use, and page 2 goes with it."""
+        first = page(subject="Mathematics II", date="10/03/2026", questions=CPP)
+        keys = ["p.pdf#1", "p.pdf#2", "p.pdf#3"]
+        desk = decisions.Desk(reads={"p.pdf#1": first, "p.pdf#2": first, "p.pdf#3": reading(("question paper", paper(has_header=False)))},
+                              pages={"p.pdf#1": Page(parts=[Part(status="skip", reason="blurred")])})
+        self.assertEqual(self.after(desk, keys)["p.pdf#2"]["status"], "use")
+        self.assertEqual(self.taken(desk, keys), [("skip", None), ("use", None), ("use", "p.pdf#2:0")])
 
     def test_the_same_questions_in_two_printed_years_are_two_papers(self):
         keys = ["one.pdf#1", "two.pdf#1"]
@@ -362,7 +400,8 @@ class ClassSections(Desk):
         self.assertIn('the same questions as "a.pdf" page 2, which is Section A: another class section\'s paper, so both are kept', after["b.pdf#2"]["notes"])
         # with no section on either: one paper twice, as before, and the page after the copy goes with it
         after = self.after(decisions.Desk(reads=reads("", "")), keys)
-        self.assertEqual([after[k]["status"] for k in keys], ["use", "use", "use", "skip", "skip"])
+        self.assertEqual([after[k]["status"] for k in keys], ["use", "use", "use", "skip", "use"])
+        self.assertEqual(self.taken(decisions.Desk(reads=reads("", "")), keys)[-1], ("skip", "b.pdf#2:0"))
         # decided pages: the maintainer set the sections on papers that print none, and ticked Continues on their second pages
         first = dict(status="use", course="mtech-it-dual", semester=2, subject="mathematics-ii", kind="mst1", session="2025-26")
         desk = decisions.Desk(reads=reads("", ""), pages={"a.pdf#1": Page(parts=[Part(**first, class_section="A")]), "a.pdf#2": Page(parts=[Part(status="use", continues=True)]),

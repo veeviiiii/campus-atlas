@@ -330,9 +330,9 @@ def make_plan(folder: Path, desk: Desk, sources: list[Source], only: str = "") -
         if d.status == "skip" and d.continues and f is not None and not f.decision.continues:
             # the next page of a skipped copy (decisions.pieces); said once per copy, at its first continuing page
             plan.problem("warnings", f"is skipped, and so is any page that continues it: it continues {f.label}, which is skipped "
-                         f"({f.decision.reason.strip() or 'no reason given'}). If {f.label} is only a second photo of the page just "
-                         f'before it, give it the reason "{SECOND_PHOTO}": then this page goes on with the paper before it. '
-                         "If this page starts a paper of its own, untick Continues here", p)
+                         f"({f.decision.reason.strip() or 'no reason given'}). If {f.label} is only another photo of a page of the "
+                         f'paper before it (not the first page of another copy), give it the reason "{SECOND_PHOTO}": then this page '
+                         "goes on with that paper. If this page starts a paper of its own, untick Continues here", p)
         if d.status == "todo":
             plan.undecided += 1
             continue

@@ -22,7 +22,7 @@ FILE = "desk-decisions.json"
 VERSION = 1
 STATUSES = ("todo", "use", "skip", "held")
 SKIP_REASONS = ("duplicate", "second photo", "answer sheet", "not a question paper")
-SECOND_PHOTO = "second photo"  # the page just before it, photographed again: the paper goes on after it
+SECOND_PHOTO = "second photo"  # another photo of a page of the paper before it: that paper goes on after it
 PASSED_OVER = (SECOND_PHOTO, "answer sheet", "not a question paper")  # skip reasons a continuing page reaches past
 HELD_REASONS = ("no year", "no test number", "no subject")
 SESSION = re.compile(r"\d{4}-\d{2}")
@@ -187,7 +187,7 @@ INHERITED = ("status", "reason", "course", "semester", "subject", "kind", "sessi
 
 def passed_over(d: Part) -> bool:
     """A part that a later continuing part reaches past, to the paper before it: a page skipped as a
-    second photo of the page just before it, or as no paper's page (an answer sheet, not a question paper).
+    second photo (another photo of a page of the paper before it), or as no paper's page (an answer sheet, not a question paper).
     Its reason says so, never its course or exam, so editing the paper's first page cannot change it."""
     return d.status == "skip" and not d.continues and d.reason.strip().lower() in PASSED_OVER
 

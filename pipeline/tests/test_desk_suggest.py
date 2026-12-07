@@ -179,13 +179,30 @@ class Suggestions(unittest.TestCase):
         out = self.suggestions(desk, keys, {"a.pdf#2": one, "a.pdf#3": one, "a.pdf#5": raw})
         two, three, five = (out[k]["parts"][0] for k in ("a.pdf#2", "a.pdf#3", "a.pdf#5"))
         self.assertEqual((two["status"], two["reason"], two["sure"]), ("skip", "second photo", True))
-        self.assertIn('looks the same as "a.pdf" page 1 in this folder, the page just before it: a second photo', two["notes"])
+        self.assertIn('looks the same as "a.pdf" page 1 in this folder: a second photo of it, so the paper\'s next page still goes with that paper',
+                      two["notes"])
         self.assertEqual(three["reason"], "second photo")  # a third photo of it, after the second
         self.assertEqual(five["reason"], "duplicate")  # a page already added is a copy
         desk.pages = {k: Page(parts=[Part(**{f: s[f] for f in Part.__dataclass_fields__ if f in s})])
                       for k in keys[:4] for s in [out[k]["parts"][0]]}
         ps = decisions.pieces(desk, keys[:4])
         self.assertEqual((ps[3].decision.status, ps[3].follows.key), ("use", "a.pdf#1"))
+
+    def test_a_copy_with_another_page_between_is_a_copy_not_a_second_photo(self):
+        """Page 1, page 2, page 1 again, then a page that continues: which paper that page belongs to is not known."""
+        one = {"label": '"a.pdf" page 1 in this folder', "of": "a.pdf#1"}
+        desk = decisions.Desk(reads={k: reading(("question paper", paper(has_header=False))) for k in ("a.pdf#2", "a.pdf#4")})
+        s = self.suggestions(desk, [f"a.pdf#{n}" for n in range(1, 5)], {"a.pdf#3": one})["a.pdf#3"]["parts"][0]
+        self.assertEqual((s["status"], s["reason"]), ("skip", "duplicate"))  # what continues it goes with it, and Write says so
+
+    def test_a_copy_of_a_skipped_page_is_not_suggested_skip(self):
+        """The maintainer skipped page 1 (blurred, say): its copy may be the photo to keep."""
+        one = {"label": '"a.pdf" page 1 in this folder', "of": "a.pdf#1"}
+        desk = decisions.from_dict({"pages": {"a.pdf#1": {"parts": [{"status": "skip", "reason": "blurred"}]}}})
+        desk.reads["a.pdf#2"] = reading(("question paper", paper(exam_title="TEST-II", subject_name="DE", date="Feb 2025")))
+        s = self.suggestions(desk, ["a.pdf#1", "a.pdf#2"], {"a.pdf#2": one})["a.pdf#2"]["parts"][0]
+        self.assertNotEqual(s["status"], "skip")
+        self.assertIn('looks the same as "a.pdf" page 1 in this folder, which is skipped: keep one of the two', s["notes"])
 
     def test_the_file_name_fills_in_what_the_paper_does_not_print(self):
         printed = dict(subject_name="DE", course_name="M.Tech (AIDS)")  # no exam, semester or year on the paper
