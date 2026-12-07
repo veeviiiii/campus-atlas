@@ -203,10 +203,11 @@ course takes the course and semester of the page before it.
 no cost) and suggests Skip for a page that is the same scan or photo as an earlier page of the folder,
 or as a page already in `data/raw/`, even turned or saved again as JPEG: **second photo** when only
 pages of no paper and other second photos of it come between it and the page it copies, **duplicate**
-otherwise (see Continues, above). If you skipped the earlier photo yourself for a reason of your own
-(blurred, say), the copy is not suggested Skip: keep one of the two. Two different photos of one paper
-don't match by picture; once they have a subject and exam, Write warns that the manifest already has
-that subject in that exam.
+otherwise (see Continues, above). A copy of an answer sheet, or of a page that is not a question paper,
+gets that reason. If you skipped the earlier photo yourself for a reason of your own (blurred, say), the
+copy's Skip is not sure: use the copy instead if it is the one to keep. Two different photos of one
+paper don't match by picture; once they have a subject and exam, Write warns that the manifest already
+has that subject in that exam.
 
 **Opening a folder again is quick:** the fingerprints and a small picture of every page (what the
 cards show) are kept in `data/work/desk/` (never committed), by each file's size and time. A changed

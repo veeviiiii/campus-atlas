@@ -59,6 +59,9 @@ class Desk(unittest.TestCase):
     def after(self, desk, keys):
         return {k: v["parts"][0] for k, v in suggest.suggestions(desk, keys, COURSES, subjects_for, {}).items()}
 
+    def after_page(self, desk, keys, key) -> list[dict]:
+        return suggest.suggestions(desk, keys, COURSES, subjects_for, {})[key]["parts"]
+
     def taken(self, desk, keys, dupes=None) -> list[tuple]:
         """Every part as decisions.pieces() resolves it once each undecided page is taken as suggested: (status, the part it follows)."""
         out = suggest.suggestions(desk, keys, COURSES, subjects_for, dupes or {})
@@ -351,6 +354,41 @@ class Copies(Desk):
             out = suggest.suggestions(desk, keys, COURSES, subjects_for, dupes)
             self.assertEqual(out["p.pdf#3"]["parts"][0]["reason"], "duplicate" if then[0] == "skip" else "second photo", between)
             self.assertEqual(self.taken(desk, keys, dupes)[-1], then, between)
+
+    def test_another_photo_of_a_page_skipped_as_a_copy_or_no_paper_is_a_copy_too(self):
+        """Found by its questions as by its picture: skipped with it, and only a reason of the maintainer's own
+        (blurred) lets the other photo be the one kept."""
+        first = page(subject="Mathematics II", date="10/03/2026", questions=CPP)
+        keys = ["p.pdf#1", "p.pdf#2", "p.pdf#3"]
+        for reason, then, last in (("duplicate", "second photo", ("skip", "p.pdf#1:0")), ("second photo", "second photo", None),
+                                   ("answer sheet", "answer sheet", None), ("blurred", "", ("use", "p.pdf#2:0"))):
+            desk = decisions.Desk(reads={"p.pdf#1": first, "p.pdf#2": first, "p.pdf#3": reading(("question paper", paper(has_header=False)))},
+                                  pages={"p.pdf#1": Page(parts=[Part(status="skip", reason=reason)])})
+            s = self.after(desk, keys)["p.pdf#2"]
+            self.assertEqual((s["status"], s["reason"]), ("skip" if then else "use", then), reason)
+            if last:
+                self.assertEqual(self.taken(desk, keys)[-1], last, reason)
+
+    def test_a_copy_of_a_page_of_no_paper_is_no_paper_wherever_it_is(self):
+        """An answer sheet, a paper, the answer sheet again, the paper's next page: that page goes on with the paper."""
+        keys = [f"p.pdf#{n}" for n in range(1, 5)]
+        dupes = {"p.pdf#3": {"label": '"p.pdf" page 1 in this folder', "of": "p.pdf#1"}}
+        for one in (Page(parts=[Part(status="skip", reason="answer sheet")]), None):  # decided, or only suggested
+            desk = decisions.Desk(reads={"p.pdf#1": reading(("answer sheet", None)), "p.pdf#2": page(subject="Mathematics II", date="10/03/2026", questions=CPP),
+                                         "p.pdf#4": reading(("question paper", paper(has_header=False)))},
+                                  pages={"p.pdf#1": one} if one else {})
+            out = suggest.suggestions(desk, keys, COURSES, subjects_for, dupes)
+            self.assertEqual((out["p.pdf#3"]["parts"][0]["status"], out["p.pdf#3"]["parts"][0]["reason"]), ("skip", "answer sheet"), one)
+            self.assertEqual(self.taken(desk, keys, dupes)[-1], ("use", "p.pdf#2:0"), one)
+
+    def test_a_retake_of_a_page_the_maintainer_did_not_split_follows_its_one_paper(self):
+        """The reading split page 1 in two; the maintainer made it one paper. Its retake, read split the same way, is a second photo."""
+        two = reading(half("Mathematics II", CPP), half("NM", ROOTS), split="h")
+        keys = ["s.pdf#1", "s.pdf#2", "s.pdf#3"]
+        desk = decisions.Desk(reads={"s.pdf#1": two, "s.pdf#2": two, "s.pdf#3": reading(("question paper", paper(has_header=False)))},
+                              pages={"s.pdf#1": Page(parts=[Part(status="use", subject="mathematics-ii", kind="mst1", session="2025-26")])})
+        self.assertEqual([s["reason"] for s in self.after_page(desk, keys, "s.pdf#2")], ["second photo"] * 2)
+        self.assertEqual(self.taken(desk, keys)[-1], ("use", "s.pdf#1:0"))
 
     def test_the_same_questions_in_two_printed_years_are_two_papers(self):
         keys = ["one.pdf#1", "two.pdf#1"]

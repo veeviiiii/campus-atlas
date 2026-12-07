@@ -344,18 +344,17 @@ def suggestions(desk: Desk, keys: list[str], courses: list[dict], subjects_for: 
                        "split": reading.get("split", pg.split), "parts": parts, "error": reading.get("error", "")}
             else:
                 sug = {"model": "", "rotation": pg.rotation, "split": pg.split, "parts": [_blank(p.rotation) for p in pg.parts], "error": ""}
-            if dup:
+            if dup:  # judge.name_copies gives it its reason: a second photo of the page before it, or another copy
                 sug["duplicate"] = dup
                 other = desk.page(dup["of"]).parts
-                if dup["of"] not in dupes and all(p.status == "skip" and p.reason.strip().lower() not in SKIP_REASONS for p in other):
-                    # the maintainer skipped the other photo for what it is (blurred, cut off), not as a copy: keep one of the two
-                    for s in sug["parts"]:
-                        s["sure"] = False
-                        s["notes"].insert(0, f"looks the same as {dup['label']}, which is skipped: keep one of the two")
-                else:  # judge.name_copies gives it its reason: a second photo of the page before it, or another copy
-                    for s in sug["parts"]:
-                        s.update(status="skip", reason="duplicate", continues=False, sure=True,
-                                 copy={"of": [dup["of"], -1], "note": f"looks the same as {dup['label']}", "otherwise": "", "check": ""})
+                # the maintainer skipped the other photo for a reason of their own (blurred), not as a copy: they choose
+                own = all(p.status == "skip" and p.reason.strip().lower() not in SKIP_REASONS for p in other)
+                for s in sug["parts"]:
+                    s.update(status="skip", reason="duplicate", continues=False, sure=not own,
+                             copy={"of": [dup["of"], -1], "note": f"looks the same as {dup['label']}", "otherwise": "", "check": ""})
+                    if own:
+                        s["notes"].append(f"you skipped {dup['label']} ({other[0].reason.strip() or 'no reason given'}): "
+                                          "use this copy instead if it is the one to keep")
             out[key] = sug
         if any(p.decision.status != "todo" for p in decided.get(key, [])):  # what the maintainer decided wins
             for p in decided[key]:

@@ -30,7 +30,7 @@ from typing import Callable
 
 from pydantic import BaseModel
 
-from pipeline.desk.decisions import PASSED_OVER, SECOND_PHOTO, UNDATED, Desk, different_sections, passed_over, pieces
+from pipeline.desk.decisions import PASSED_OVER, SECOND_PHOTO, SKIP_REASONS, UNDATED, Desk, different_sections, passed_over, pieces
 from pipeline.manifest import normalize
 from pipeline.validate import ask
 
@@ -404,9 +404,23 @@ def _passed(desk: Desk, out: dict[str, dict], key: str, j: int) -> bool:
 
 
 def _copied(desk: Desk, out: dict[str, dict], copy: dict) -> tuple[str, int]:
-    """The part a copy copies: {"of": [page, part]}, part -1 for the last part of the page (a picture copy)."""
+    """The part a copy copies: {"of": [page, part]}, part -1 for the last part of the page (a picture copy).
+    A part the page no longer has (the maintainer split it otherwise than its reading) is its last part."""
     okey, oi = copy["of"]
-    return okey, oi if oi >= 0 else part_count(desk, out, okey) - 1
+    n = part_count(desk, out, okey)
+    return okey, oi if 0 <= oi < n else n - 1
+
+
+def _no_paper(desk: Desk, out: dict[str, dict], key: str, j: int) -> str:
+    """The reason part (key, j) is skipped as no paper ("answer sheet", "not a question paper"), as decided
+    or else as suggested; "" when it is not."""
+    if decided := _decided(desk, key):
+        d = decided[j] if j < len(decided) else None
+        reason = d.reason.strip().lower() if d and passed_over(d) else ""
+    else:
+        s = ((out.get(key) or {}).get("parts") or [])[j:j + 1]
+        reason = s[0]["reason"].strip().lower() if s and s[0]["status"] == "skip" and not s[0]["continues"] else ""
+    return reason if reason in PASSED_OVER and reason != SECOND_PHOTO else ""
 
 
 def _copy_of(desk: Desk, out: dict[str, dict], key: str, j: int) -> tuple[str, int] | None:
@@ -445,15 +459,20 @@ def second_photo(desk: Desk, keys: list[str], out: dict[str, dict], at: tuple[st
 
 def name_copies(desk: Desk, keys: list[str], out: dict[str, dict]) -> None:
     """Give each part suggested Skip as a copy (by its picture, or by its questions in mark_copies) its
-    reason, in desk order, so the parts before it have theirs: "second photo" when it is a second photo
-    of the part it copies (second_photo), else "duplicate". Then point out each page with no header
-    after a copy: decisions.pieces skips it with the copy."""
+    reason, in desk order, so the parts before it have theirs: the reason of the part it copies when that
+    is skipped as no paper (an answer sheet photographed twice is no paper either), "second photo" when it
+    is a second photo of that part (second_photo), else "duplicate". Then point out each page with no
+    header after a copy: decisions.pieces skips it with the copy."""
     for key in keys:
         for i, s in enumerate((out.get(key) or {"parts": []})["parts"]):
             if s["status"] != "skip" or not s.get("copy"):
                 continue
-            c = s["copy"]
-            second = second_photo(desk, keys, out, (key, i), _copied(desk, out, c))
+            c, of = s["copy"], _copied(desk, out, s["copy"])
+            if none := _no_paper(desk, out, *of):
+                s["reason"] = none
+                s["notes"].insert(0, f"{c['note']}, which is skipped ({none}): so is this one")
+                continue
+            second = second_photo(desk, keys, out, (key, i), of)
             s["reason"] = SECOND_PHOTO if second else "duplicate"
             s["notes"].insert(0, c["note"] + (": a second photo of it, so the paper's next page still goes with that paper" if second
                                               else c["otherwise"]) + c["check"])
@@ -475,7 +494,9 @@ def mark_copies(desk: Desk, keys: list[str], out: dict[str, dict]) -> None:
     Two papers that print different years are both kept: the same questions were set again. So are two
     that print different class sections: the Section A and B papers of one test may ask much the same.
     A page that continues a paper has that paper's section (see _sections). A part the maintainer
-    skipped is never the copy that is kept. name_copies then gives each copy its reason."""
+    skipped is never the copy that is kept: a later photo of a part skipped as a copy or as no paper is a
+    copy too, while one of a part skipped for a reason of its own (blurred) may be the photo to keep.
+    name_copies then gives each copy its reason."""
     seen: list[tuple[str, int, dict, list[str], str]] = []
     sections = _sections(desk, keys, out)
     for key in keys:
@@ -486,9 +507,13 @@ def mark_copies(desk: Desk, keys: list[str], out: dict[str, dict]) -> None:
         decided = _decided(desk, key)
         for i, s in enumerate(sug["parts"]):
             qs = ((reads[i].get("paper") if i < len(reads) else None) or {}).get("questions") or []
-            if s["status"] not in ("use", "held") or len(qs) < COPY_MIN or (i < len(decided) and decided[i].status == "skip"):
+            if s["status"] not in ("use", "held") or len(qs) < COPY_MIN:
                 continue
             section = sections.get(f"{key}:{i}", "")
+            if i < len(decided) and decided[i].status == "skip":
+                if decided[i].reason.strip().lower() in SKIP_REASONS:
+                    seen.append((key, i, s, qs, section))
+                continue
             for okey, oi, o, oqs, osection in seen:
                 if o["status"] == "skip" or not same_questions(qs, oqs):
                     continue
