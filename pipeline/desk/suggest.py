@@ -19,7 +19,7 @@ import re
 from typing import Callable
 
 from pipeline.desk import judge
-from pipeline.desk.decisions import UNDATED, Desk, pieces
+from pipeline.desk.decisions import SKIP_REASONS, UNDATED, Desk, pieces
 from pipeline.manifest import date_problem, match_exam, match_subject, session_of
 
 ROMAN = {"i": 1, "ii": 2, "iii": 3, "iv": 4, "v": 5, "vi": 6, "vii": 7, "viii": 8, "ix": 9, "x": 10}
@@ -344,17 +344,25 @@ def suggestions(desk: Desk, keys: list[str], courses: list[dict], subjects_for: 
                        "split": reading.get("split", pg.split), "parts": parts, "error": reading.get("error", "")}
             else:
                 sug = {"model": "", "rotation": pg.rotation, "split": pg.split, "parts": [_blank(p.rotation) for p in pg.parts], "error": ""}
-            if dup:
+            if dup:  # judge.name_copies gives it its reason: a second photo of the page before it, or another copy
                 sug["duplicate"] = dup
+                other = desk.page(dup["of"]).parts
+                # the maintainer skipped the other photo, or a part of it, for a reason of their own (blurred), not as
+                # a copy: they choose
+                own = [p for p in other if p.status == "skip" and p.reason.strip().lower() not in SKIP_REASONS]
                 for s in sug["parts"]:
-                    s.update(status="skip", reason="duplicate", continues=False, sure=True)
-                    s["notes"].insert(0, f"looks the same as {dup['label']}")
+                    s.update(status="skip", reason="duplicate", continues=False, sure=not own,
+                             copy={"of": [dup["of"], -1], "note": f"looks the same as {dup['label']}", "otherwise": "", "check": ""})
+                    if own:
+                        s["notes"].append(f"you skipped {'part of ' if len(own) < len(other) else ''}{dup['label']} "
+                                          f"({own[0].reason.strip() or 'no reason given'}): use this copy instead if it is the one to keep")
             out[key] = sug
         if any(p.decision.status != "todo" for p in decided.get(key, [])):  # what the maintainer decided wins
             for p in decided[key]:
                 ctx = _follow(ctx, {"status": p.decision.status, "continues": False, "course": p.decision.course, "semester": p.decision.semester})
     if worked:
         judge.apply(desk, keys, out, subjects_for)
+    judge.name_copies(desk, keys, out)
     return out
 
 

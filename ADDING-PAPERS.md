@@ -68,7 +68,7 @@ The step bar at the top shows what is done and the one thing to do next: **Open*
 - **Black out** names, roll numbers and signatures: drag a box on the page. The box is burned into
   the PDF's pixels and the new PDFs keep no hidden text layer from the scanner app, so nothing is left
   under it. The small cards show exactly what will be written.
-- **Use**, **Skip** (duplicates, answer sheets, anything that isn't a question paper) or **Held back**
+- **Use**, **Skip** (duplicates, second photos, answer sheets, anything that isn't a question paper) or **Held back**
   (a real paper with no year, no test number or no subject). Held-back pages are listed, with their
   reason, at the top of that semester's manifest until you know more. **Held back** above the pages
   shows only those, each with its reason (the other filters: **To do**, **Use**, **Skip**, **All**).
@@ -95,7 +95,16 @@ The step bar at the top shows what is done and the one thing to do next: **Open*
   2023-24, from the file name, or because you know it), the paper goes in with the other papers of
   that test and year (`mst1-2023-24`, `date: null`) and the site shows it under that year. A paper with
   no year at all is No year printed (above).
-- **Continues the previous page** (`C`) for a paper's second page: it takes that paper's subject and exam.
+- **Continues the previous page** (`C`) for a paper's second page: it takes that paper's subject and exam,
+  and goes with it. Skip a copy's first page (reason **duplicate**) and its next pages are skipped too;
+  while a paper's first page is not decided, its next pages are not either. A continuing page reaches
+  past only a page skipped as **second photo** (another photo of a page of the paper before it),
+  **answer sheet** or **not a question paper**, whatever else is filled in on it. Write points out each
+  skipped page whose next pages are skipped with it, in case it is only a second photo. The suggestions
+  say **second photo** for a page that looks the same as the page just before it, or whose questions
+  begin the same way (only pages of no paper and other second photos of that page may come between), and
+  **duplicate** for any other copy. A page with Continues ticked after a copy is never suggested as sure
+  (a copy may be matched wrongly): **Accept all sure pages** leaves it for you to check.
 - **Section** (A, B, ...) only for a test that has a separate paper per class section and prints it in
   the header ("I Semester (Section-A)", "(Section B)"). Set it on the first page of each paper; a page
   that continues a paper takes its section. Leave it empty otherwise: a "SECTION A" heading inside a
@@ -192,10 +201,14 @@ course takes the course and semester of the page before it.
 - Pages are sent as they are: black out names first if you don't want them sent.
 
 **Copies:** when a folder opens, the desk compares a small picture fingerprint of every page (no model,
-no cost) and suggests **Skip: duplicate** for a page that is the same scan or photo as an earlier page
-of the folder, or as a page already in `data/raw/`, even turned or saved again as JPEG. Two different
-photos of one paper don't match by picture; once they have a subject and exam, Write warns that the
-manifest already has that subject in that exam.
+no cost) and suggests Skip for a page that is the same scan or photo as an earlier page of the folder,
+or as a page already in `data/raw/`, even turned or saved again as JPEG: **second photo** when only
+pages of no paper and other second photos of it come between it and the page it copies, **duplicate**
+otherwise (see Continues, above). A copy of an answer sheet, or of a page that is not a question paper,
+gets that reason. If you skipped the earlier photo, or a part of it, yourself for a reason of your own
+(blurred, say), the copy's Skip is not sure: use the copy instead if it is the one to keep. Two different photos of one
+paper don't match by picture; once they have a subject and exam, Write warns that the manifest already
+has that subject in that exam.
 
 **Opening a folder again is quick:** the fingerprints and a small picture of every page (what the
 cards show) are kept in `data/work/desk/` (never committed), by each file's size and time. A changed

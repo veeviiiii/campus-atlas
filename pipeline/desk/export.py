@@ -36,7 +36,7 @@ from typing import Callable
 import yaml
 
 from pipeline import intake
-from pipeline.desk.decisions import SESSION, UNDATED, Desk, Piece, different_sections, exam_key, pieces, save
+from pipeline.desk.decisions import SECOND_PHOTO, SESSION, UNDATED, Desk, Piece, different_sections, exam_key, pieces, save
 from pipeline.desk.geometry import render_part
 from pipeline.desk.sources import Source, load_page, page_key
 from pipeline.manifest import EXAM_KINDS, date_problem, exam_kind, is_undated, same_sitting_twice, session_of, undated_id, undated_number
@@ -324,8 +324,15 @@ def make_plan(folder: Path, desk: Desk, sources: list[Source], only: str = "") -
     for p in pieces(desk, keys):
         d = p.decision
         if p.decision.continues and p.follows is None:
-            plan.problem("errors", "continues the previous page, but no page before it is used or held back", p)
+            plan.problem("errors", "continues the previous page, but there is no page of a paper before it", p)
             continue
+        f = p.follows
+        if d.status == "skip" and d.continues and f is not None and not f.decision.continues:
+            # the next page of a skipped copy (decisions.pieces); said once per copy, at its first continuing page
+            plan.problem("warnings", f"is skipped, and so is any page that continues it: it continues {f.label}, which is skipped "
+                         f"({f.decision.reason.strip() or 'no reason given'}). If {f.label} is only another photo of a page of the "
+                         f'paper before it (not the first page of another copy), give it the reason "{SECOND_PHOTO}": then this page '
+                         "goes on with that paper. If this page starts a paper of its own, untick Continues here", p)
         if d.status == "todo":
             plan.undecided += 1
             continue

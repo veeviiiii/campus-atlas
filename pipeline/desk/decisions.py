@@ -21,7 +21,9 @@ from pipeline.manifest import EXAM_KINDS, class_section_problem
 FILE = "desk-decisions.json"
 VERSION = 1
 STATUSES = ("todo", "use", "skip", "held")
-SKIP_REASONS = ("duplicate", "answer sheet", "not a question paper")
+SKIP_REASONS = ("duplicate", "second photo", "answer sheet", "not a question paper")
+SECOND_PHOTO = "second photo"  # another photo of a page of the paper before it: that paper goes on after it
+PASSED_OVER = (SECOND_PHOTO, "answer sheet", "not a question paper")  # skip reasons a continuing page reaches past
 HELD_REASONS = ("no year", "no test number", "no subject")
 SESSION = re.compile(r"\d{4}-\d{2}")
 UNDATED = "undated"  # the session of a paper that prints no year anywhere
@@ -160,7 +162,7 @@ def save(folder: Path, desk: Desk, only: str = "") -> Path:
 @dataclass
 class Piece:
     """One part in desk order, with `continues` resolved: a continuing part takes its status, course,
-    semester, subject, exam and class section from the part before it that is not skipped."""
+    semester, subject, exam and class section from the part it follows (see pieces())."""
 
     key: str  # "<source>#<page>"
     part: int
@@ -183,8 +185,18 @@ class Piece:
 INHERITED = ("status", "reason", "course", "semester", "subject", "kind", "session", "class_section")
 
 
+def passed_over(d: Part) -> bool:
+    """A part that a later continuing part reaches past, to the paper before it: a page skipped as a
+    second photo (another photo of a page of the paper before it), or as no paper's page (an answer sheet, not a question paper).
+    Its reason says so, never its course or exam, so editing the paper's first page cannot change it."""
+    return d.status == "skip" and not d.continues and d.reason.strip().lower() in PASSED_OVER
+
+
 def pieces(desk: Desk, page_keys: list[str]) -> list[Piece]:
-    """Every part of every page, in desk order (source, page, top before bottom)."""
+    """Every part of every page, in desk order (source, page, top before bottom). A continuing part
+    follows the nearest part before it that passed_over() does not pass: so the next page of a paper
+    that is skipped (a copy) is skipped with it, and the next page of a paper not decided yet is not
+    decided either, never joined to an earlier paper."""
     out: list[Piece] = []
     last: Piece | None = None
     for key in page_keys:
@@ -195,6 +207,6 @@ def pieces(desk: Desk, page_keys: list[str]) -> list[Piece]:
                 piece.decision = Part(**{**asdict(part), **{k: getattr(last.decision, k) for k in INHERITED}})
                 piece.follows = last
             out.append(piece)
-            if piece.decision.status in ("use", "held"):
+            if not passed_over(piece.decision):
                 last = piece
     return out

@@ -135,6 +135,49 @@ class Decisions(unittest.TestCase):
         self.assertEqual((ps[3].decision.status, ps[3].decision.subject, ps[3].decision.note), ("use", "maths", "page 2"))
         self.assertEqual(ps[3].label, '"a.pdf" page 4')
 
+    def test_the_next_page_of_a_skipped_or_undecided_paper_goes_with_it(self):
+        """A copy's second page is skipped with its first page; it never joins the paper before the copy."""
+        maths = {"course": "bca", "semester": 1, "subject": "maths", "kind": "end", "session": "2024-25"}
+        desk = decisions.from_dict({"pages": {
+            "a.pdf#1": {"parts": [{"status": "use", **maths}]},
+            "a.pdf#2": {"parts": [{"status": "skip", "reason": "duplicate", **maths, "subject": "c-lang"}]},  # a copy of another paper
+            "a.pdf#3": {"parts": [{"continues": True}]},  # the copy's second page
+            "a.pdf#4": {"parts": [{"status": "skip", "reason": "duplicate"}]},  # a copy with nothing filled in
+            "a.pdf#5": {"parts": [{"continues": True}]},
+            "a.pdf#6": {"parts": [{"continues": True}]},  # and its third page
+            "a.pdf#7": {"parts": [{}]},  # a paper not decided yet
+            "a.pdf#8": {"parts": [{"continues": True}]},
+            "a.pdf#9": {"parts": [{"status": "skip", "reason": "duplicate", **maths}]},  # a copy of page 1's paper is still a copy
+            "a.pdf#10": {"parts": [{"continues": True}]},
+            "a.pdf#11": {"parts": [{}]},  # a blank page not decided yet, then a blank copy: what continues goes with the copy
+            "a.pdf#12": {"parts": [{"status": "skip", "reason": "duplicate"}]},
+            "a.pdf#13": {"parts": [{"continues": True}]},
+        }})
+        ps = decisions.pieces(desk, [f"a.pdf#{n}" for n in range(1, 14)])
+        self.assertEqual([(p.decision.status, p.follows.key if p.follows else None) for p in ps], [
+            ("use", None), ("skip", None), ("skip", "a.pdf#2"), ("skip", None), ("skip", "a.pdf#4"), ("skip", "a.pdf#5"), ("todo", None), ("todo", "a.pdf#7"),
+            ("skip", None), ("skip", "a.pdf#9"), ("todo", None), ("skip", None), ("skip", "a.pdf#12")])
+        self.assertEqual((ps[2].decision.subject, ps[2].decision.reason), ("c-lang", "duplicate"))
+
+    def test_a_continuing_page_reaches_past_a_second_photo_and_a_page_of_no_paper(self):
+        maths = {"course": "bca", "semester": 1, "subject": "maths", "kind": "end", "session": ""}
+        desk = decisions.from_dict({"pages": {
+            "a.pdf#1": {"parts": [{"status": "held", "reason": "no year", **maths}]},
+            "a.pdf#2": {"parts": [{"status": "skip", "reason": " Not a question paper"}]},  # the reason as typed
+            "a.pdf#3": {"parts": [{"status": "skip", "reason": "Second photo"}]},  # page 1 photographed again, nothing filled in
+            "a.pdf#4": {"parts": [{"continues": True}]},
+            "a.pdf#5": {"parts": [{"status": "skip", "reason": "second photo", **maths, "kind": "mst1"}]},  # page 2 again, set to anything
+            "a.pdf#6": {"parts": [{"continues": True}]},
+        }})
+        keys = [f"a.pdf#{n}" for n in range(1, 7)]
+        ps = decisions.pieces(desk, keys)
+        self.assertEqual([(p.decision.status, p.follows.key if p.follows else None) for p in ps], [
+            ("held", None), ("skip", None), ("skip", None), ("held", "a.pdf#1"), ("skip", None), ("held", "a.pdf#4")])
+        # the paper's first page filled in or changed later: its pages stay with it (the reason holds them, not the fields)
+        desk.pages["a.pdf#1"].parts[0] = Part(status="use", **{**maths, "session": "2024-25", "kind": "mst2", "class_section": "B"})
+        ps = decisions.pieces(desk, keys)
+        self.assertEqual([(ps[n].decision.status, ps[n].decision.kind, ps[n].decision.class_section) for n in (3, 5)], [("use", "mst2", "B")] * 2)
+
     def test_a_class_section_is_kept_checked_and_taken_by_continuing_pages(self):
         desk = decisions.from_dict({"pages": {
             "a.pdf#1": {"parts": [{"status": "use", "course": "bca", "semester": 1, "subject": "maths", "kind": "end", "session": "2024-25", "class_section": "B"}]},
@@ -611,6 +654,78 @@ class ClassSections(unittest.TestCase):
         self.assertTrue(results[0]["ok"], results[0]["check"])
         self.assertIn("end-2024-25", [f["exam"] for f in yaml.safe_load((self.sem1 / "manifest.yaml").read_text(encoding="utf-8"))["files"]
                                       if f["file"] == "bca-sem1_2024-25_end_2.pdf"])
+
+
+class SkippedCopies(unittest.TestCase):
+    """A paper photographed twice: skipping the copy's first page takes its next pages with it."""
+
+    setUp, write = Write.setUp, Write.write
+    manifest, plan = ClassSections.manifest, ClassSections.plan
+
+    @staticmethod
+    def warnings(plan: export.Plan) -> list[str]:  # Write's own sample pages are left undecided here
+        return [w["message"] for w in plan.warnings if "not decided yet" not in w["message"]]
+
+    BLANK = {"course": "", "semester": None, "subject": "", "kind": "", "session": ""}
+
+    def desk(self, copy: dict, more: int = 1) -> Desk:
+        """copies.pdf: a Mathematics End Sem paper (page 1), `copy` on page 2, then `more` pages that continue."""
+        make_pdf(self.src / "copies.pdf", 2 + more)
+        use = {"status": "use", "course": "bca", "semester": 1, "subject": "maths", "kind": "end", "session": "2024-25"}
+        return decisions.from_dict({"pages": {"copies.pdf#1": {"parts": [use]}, "copies.pdf#2": {"parts": [{**use, **copy}]},
+                                              **{f"copies.pdf#{n}": {"parts": [{"continues": True}]} for n in range(3, 3 + more)}},
+                                    "subjects": {"bca/1": [{"id": "c-lang", "name": "C Programming", "aliases": []}]}})
+
+    def pages(self, plan: export.Plan) -> list[str]:
+        return [p["piece"].key for f in plan.targets[0].files for p in f["pages"]]
+
+    def test_the_next_pages_of_a_skipped_copy_are_not_written_into_the_paper_before_it(self):
+        self.manifest()
+        plan, results = self.write(self.desk({"status": "skip", "reason": "duplicate", "subject": "c-lang"}, more=2))
+        self.assertEqual(plan.errors, [])
+        self.assertTrue(results[0]["ok"], results[0]["check"])
+        [f] = yaml.safe_load((self.sem1 / "manifest.yaml").read_text(encoding="utf-8"))["files"]
+        self.assertEqual(f["pages"], [{"page": 1, "subject": "maths", "rotation": 0}])  # before: pages 3 and 4 went in as its pages 2 and 3
+        # said once for the copy, at its first page that continues it, in case page 2 is only a second photo of page 1
+        self.assertEqual(self.warnings(plan), [
+            'is skipped, and so is any page that continues it: it continues "copies.pdf" page 2, which is skipped (duplicate). '
+            'If "copies.pdf" page 2 is only another photo of a page of the paper before it (not the first page of another copy), '
+            'give it the reason "second photo": then this page goes on with that paper. If this page starts a paper of its own, '
+            "untick Continues here"])
+        self.assertEqual([w["piece"] for w in plan.warnings if w["message"] in self.warnings(plan)], ["copies.pdf#3:0"])
+
+    def test_a_second_photo_or_a_page_of_no_paper_is_passed_over(self):
+        self.manifest()
+        for skip in ({"status": "skip", "reason": "second photo"}, {"status": "skip", "reason": "second photo", **self.BLANK},
+                     {"status": "skip", "reason": "second photo", "kind": "mst1"}, {"status": "skip", "reason": "answer sheet", **self.BLANK}):
+            plan = self.plan(self.desk(skip, more=2))
+            self.assertEqual((plan.errors, self.warnings(plan), self.pages(plan)), ([], [], ["copies.pdf#1", "copies.pdf#3", "copies.pdf#4"]), skip)
+
+    def test_the_warning_says_how_to_keep_the_next_page(self):
+        self.manifest()
+        plan = self.plan(self.desk({"status": "skip", "reason": "duplicate", **self.BLANK}))
+        self.assertEqual((self.pages(plan), len(self.warnings(plan))), (["copies.pdf#1"], 1))
+        plan = self.plan(self.desk({"status": "skip", "reason": "second photo", **self.BLANK}))  # done as it says
+        self.assertEqual((self.pages(plan), self.warnings(plan)), (["copies.pdf#1", "copies.pdf#3"], []))
+
+    def test_the_first_page_filled_in_later_keeps_its_next_page(self):
+        """Held back for its year, then the year filled in: the page after the second photo stays with the paper."""
+        self.manifest()
+        desk = self.desk({"status": "skip", "reason": "second photo"})
+        desk.pages["copies.pdf#1"].parts[0] = Part(status="held", reason="no year", course="bca", semester=1, subject="maths", kind="end")
+        plan = self.plan(desk)
+        self.assertEqual((self.pages(plan), len(plan.targets[0].held)), ([], 2))
+        desk.pages["copies.pdf#1"].parts[0] = Part(status="use", course="bca", semester=1, subject="maths", kind="end", session="2024-25")
+        plan = self.plan(desk)
+        self.assertEqual((plan.errors, self.warnings(plan), self.pages(plan)), ([], [], ["copies.pdf#1", "copies.pdf#3"]))
+
+    def test_a_page_that_continues_nothing(self):
+        self.manifest()
+        desk = self.desk({})
+        desk.pages["copies.pdf#1"] = Page(parts=[Part(status="skip", reason="not a question paper")])
+        desk.pages["copies.pdf#2"] = Page(parts=[Part(continues=True)])
+        plan = self.plan(desk)
+        self.assertEqual([e["message"] for e in plan.errors], ["continues the previous page, but there is no page of a paper before it"])
 
 
 class Server(Write):

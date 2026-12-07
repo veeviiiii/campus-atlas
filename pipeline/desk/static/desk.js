@@ -11,6 +11,8 @@ const INHERITED = ["status", "reason", "course", "semester", "subject", "kind", 
 const PAPER_FIELDS = ["course", "semester", "subject", "kind", "session"]; // what every paper needs; class_section is only for some
 const SECTIONS = ["A", "B", "C", "D"]; // class sections: a sitting with a paper per section ("I Semester (Section-B)")
 const UNDATED = "undated"; // the session of a paper that prints no year anywhere
+const SECOND_PHOTO = "second photo"; // another photo of a page of the paper before it (decisions.SECOND_PHOTO)
+const PASSED_OVER = [SECOND_PHOTO, "answer sheet", "not a question paper"]; // skip reasons a continuing page reaches past (decisions.PASSED_OVER)
 
 const S = {
   info: null, // GET /api/folder
@@ -96,7 +98,12 @@ function editPage(key) {
   return S.state.pages[key];
 }
 
-/** Every part in order; a continuing part takes status, course, subject and exam from the last used or held part (as decisions.pieces). */
+/** A part that a later continuing part reaches past, to the paper before it (as decisions.passed_over): a page
+ *  skipped as another photo of a page of the paper before it, or as no paper's page. Its reason says so. */
+const passedOver = (d) => d.status === "skip" && !d.continues && PASSED_OVER.includes(String(d.reason ?? "").trim().toLowerCase());
+
+/** Every part in order; a continuing part takes status, course, subject and exam from the part it follows
+ *  (as decisions.pieces): the next page of a skipped copy is skipped with it, never joined to an earlier paper. */
 function resolve() {
   const out = [];
   let last = null;
@@ -111,7 +118,7 @@ function resolve() {
       }
       const p = { id: `${key}:${i}`, key, part: i, raw, d, follows, split: pg.split, halves: pg.parts.length };
       out.push(p);
-      if (d.status === "use" || d.status === "held") last = p;
+      if (!passedOver(d)) last = p;
     });
   }
   S.pieces = out;
@@ -199,9 +206,9 @@ function thumbURL(key, i, w) {
 }
 
 function chip(p) {
-  const d = p.d;
-  if (d.status === "todo") return "to do";
-  if (d.status === "skip") return "skip" + (d.reason ? `: ${d.reason}` : "");
+  const d = p.d, with_ = p.raw.continues && p.follows ? "↳ " : ""; // goes with the page before it
+  if (d.status === "todo") return with_ + "to do";
+  if (d.status === "skip") return with_ + "skip" + (d.reason ? `: ${d.reason}` : "");
   const where = [d.semester ? `S${d.semester}` : "", kindName(d.kind), d.session ? (d.session === UNDATED ? "no year" : d.session.slice(2)) : "", d.subject ? subjectName(d.course, d.semester, d.subject) : "",
     d.class_section ? `Sec ${d.class_section}` : ""].filter(Boolean).join(" · ");
   if (d.status === "held") return `held: ${d.reason || "?"}` + (where ? ` · ${where}` : "");
@@ -426,6 +433,16 @@ function fieldsHTML(ps) {
   const reasons = status === "skip" ? S.info.skip_reasons : status === "held" ? S.info.held_reasons : null;
   const reason = v("reason");
   const followsLabel = locked && ps.length === 1 ? label(ps[0].follows) : "";
+  // where a continuing part goes is decided at its paper's first page (as export.make_plan): walk back to it
+  const head = (p) => { let f = p.follows; while (f.raw.continues && f.follows) f = f.follows; return f; };
+  const heads = locked ? ps.map(head) : [], one = ps.length === 1, direct = one && heads[0] === ps[0].follows;
+  const headStatus = heads.length ? common(heads.map((f) => f.d.status)) : "";
+  const first = !heads.length ? "" : direct ? "That page is" : one ? `Its paper starts at ${label(heads[0])}, which is` : "The papers they continue are";
+  const withIt = headStatus === "skip"
+    ? ` ${first} skipped, so ${one ? "this one is" : "these are"} too. `
+      + `If ${direct ? "that page" : one ? label(heads[0]) : "a paper's first page"} is only another photo of a page of the paper before it, give it the reason ${SECOND_PHOTO}: then ${one ? "this one goes" : "its pages go"} on with that paper. `
+      + `Untick Continues if ${one ? "this page starts" : "one starts"} a paper of its own.`
+    : headStatus === "todo" ? ` ${first} not decided yet, so ${one ? "this one is" : "these are"} not either: decide ${one ? "that page" : "their first pages"} first.` : "";
   const noPrev = ps.some((p) => p.raw.continues && !p.follows);
 
   return `
@@ -433,10 +450,11 @@ function fieldsHTML(ps) {
     ${status === "held" ? `<p class="small warn" id="held-hint">Held back${reason && reason !== MIXED ? `: ${esc(reason)}` : ""}. Fill in what is missing below (the year goes in Session) and it becomes Use. If the paper prints no year anywhere, press No year printed (<kbd>N</kbd>).</p>` : ""}
     <div class="status" id="status">${statusHTML(ps)}</div>
     <label class="small"><input type="checkbox" data-f="continues" ${cont === true ? "checked" : ""}> Continues the previous page (the same paper's next page)</label>
-    ${locked ? `<p class="muted small">Takes its course, subject and exam from ${esc(followsLabel || "the page before it")}.</p>` : ""}
-    ${noPrev ? `<p class="error small">There is no used or held-back page before it to continue.</p>` : ""}
+    ${locked ? `<p class="muted small">Takes its course, subject and exam from ${esc(followsLabel || "the page before it")}.${esc(withIt)}</p>` : ""}
+    ${noPrev ? `<p class="error small">There is no page of a paper before it to continue.</p>` : ""}
     ${reasons ? `<div class="field" id="reason-field"><label>Reason</label><div class="row">${reasons.map((r) => `<button type="button" class="small ${reason === r ? "on" : ""}" data-act="reason" data-reason="${esc(r)}" ${dis}>${esc(r)}</button>`).join("")}</div>
-      <span></span><input type="text" data-f="reason" value="${reason === MIXED || reasons.includes(reason) ? "" : esc(reason)}" placeholder="${reason === MIXED ? "— mixed —" : "or in your own words"}" ${dis}></div>` : ""}
+      <span></span><input type="text" data-f="reason" value="${reason === MIXED || reasons.includes(reason) ? "" : esc(reason)}" placeholder="${reason === MIXED ? "— mixed —" : "or in your own words"}" ${dis}>
+      ${status === "skip" ? `<span class="hint">Second photo: another photo of a page of the paper before it; that paper's next page still goes on with it. Duplicate: the first page of another copy; the pages that continue it are skipped with it.</span>` : ""}</div>` : ""}
     <div class="field">
       <label>Course</label>${courseSel}
       <label>Semester</label>${semSel}
