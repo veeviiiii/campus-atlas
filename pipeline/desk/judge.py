@@ -403,19 +403,25 @@ def _passed(desk: Desk, out: dict[str, dict], key: str, j: int) -> bool:
     return bool(s) and s[0]["status"] == "skip" and not s[0]["continues"] and s[0]["reason"].strip().lower() in PASSED_OVER
 
 
-def _photo_of(out: dict[str, dict], key: str, j: int) -> str:
-    """The page that part (key, j) is suggested Skip as a photo of (found by its picture or its questions), or ""."""
-    sug = out.get(key) or {}
-    s = (sug.get("parts") or [])[j:j + 1]
-    if not s or s[0]["status"] != "skip":
-        return ""
-    return s[0].get("copy_of") or (sug.get("duplicate") or {}).get("of", "")
+def _copied(desk: Desk, out: dict[str, dict], copy: dict) -> tuple[str, int]:
+    """The part a copy copies: {"of": [page, part]}, part -1 for the last part of the page (a picture copy)."""
+    okey, oi = copy["of"]
+    return okey, oi if oi >= 0 else part_count(desk, out, okey) - 1
+
+
+def _copy_of(desk: Desk, out: dict[str, dict], key: str, j: int) -> tuple[str, int] | None:
+    """The part that part (key, j) is suggested Skip as a copy of (see name_copies), while its page is not decided."""
+    s = ((out.get(key) or {}).get("parts") or [])[j:j + 1]
+    if not s or s[0]["status"] != "skip" or not s[0].get("copy") or _decided(desk, key):
+        return None
+    return _copied(desk, out, s[0]["copy"])
 
 
 def second_photo(desk: Desk, keys: list[str], out: dict[str, dict], at: tuple[str, int], of: tuple[str, int]) -> bool:
-    """Is the copy at part `at` a second photo of the earlier part `of`: nothing between them but the rest
-    of `of`'s page, other photos of that page, and parts a continuing page reaches past? Then the page
-    after it still goes on with that paper (decisions.pieces passes it over). Any other copy, a page
+    """Is the copy at part `at` a second photo of the earlier part `of`? Between them there may be only
+    parts a continuing page reaches past (decisions.passed_over, as decided or else as suggested) and, on
+    `of`'s page, the parts after `of` when `at`'s page goes on with copies of them (the whole split page
+    photographed again). Then the page after it still goes on with that paper. Any other copy, a page
     already in data/raw/ above all, starts another copy of the paper: its next pages are skipped with it."""
     index = {k: n for n, k in enumerate(keys)}
     if of[0] not in index or at[0] not in index or index[of[0]] > index[at[0]]:
@@ -429,9 +435,38 @@ def second_photo(desk: Desk, keys: list[str], out: dict[str, dict], at: tuple[st
             j = part_count(desk, out, key) - 1
         else:
             return False
-        if (key, j) != of and key != of[0] and _photo_of(out, key, j) != of[0] and not _passed(desk, out, key, j):
-            return False
+        if (key, j) == of or _passed(desk, out, key, j):
+            continue
+        if key == of[0] and j > of[1] and key != at[0] and _copy_of(desk, out, at[0], at[1] + j - of[1]) == (key, j):
+            continue  # the other half of the page, photographed again after this one
+        return False
     return True
+
+
+def name_copies(desk: Desk, keys: list[str], out: dict[str, dict]) -> None:
+    """Give each part suggested Skip as a copy (by its picture, or by its questions in mark_copies) its
+    reason, in desk order, so the parts before it have theirs: "second photo" when it is a second photo
+    of the part it copies (second_photo), else "duplicate". Then point out each page with no header
+    after a copy: decisions.pieces skips it with the copy."""
+    for key in keys:
+        for i, s in enumerate((out.get(key) or {"parts": []})["parts"]):
+            if s["status"] != "skip" or not s.get("copy"):
+                continue
+            c = s["copy"]
+            second = second_photo(desk, keys, out, (key, i), _copied(desk, out, c))
+            s["reason"] = SECOND_PHOTO if second else "duplicate"
+            s["notes"].insert(0, c["note"] + (": a second photo of it, so the paper's next page still goes with that paper" if second
+                                              else c["otherwise"]) + c["check"])
+    copy = False
+    for key in keys:
+        for s in (out.get(key) or {"parts": []})["parts"]:
+            if s["status"] == "skip" and not s["continues"] and s["reason"].strip().lower() in PASSED_OVER:
+                continue  # the page after it reaches past it (decisions.passed_over)
+            if s["continues"] and s["status"] == "use":
+                if copy:
+                    s["notes"].insert(0, "continues a paper that is suggested Skip as a copy: it goes with that paper")
+            elif s["status"] in ("use", "held", "skip"):
+                copy = s["status"] == "skip"
 
 
 def mark_copies(desk: Desk, keys: list[str], out: dict[str, dict]) -> None:
@@ -439,9 +474,8 @@ def mark_copies(desk: Desk, keys: list[str], out: dict[str, dict]) -> None:
     copy that prints more (the year above all) is the one kept; of two that print the same, the first.
     Two papers that print different years are both kept: the same questions were set again. So are two
     that print different class sections: the Section A and B papers of one test may ask much the same.
-    A page that continues a paper has that paper's section (see _sections). A copy right after the part
-    it copies is a second photo of it (see second_photo): the paper's next page still goes with that
-    paper. A part the maintainer skipped is never the copy that is kept."""
+    A page that continues a paper has that paper's section (see _sections). A part the maintainer
+    skipped is never the copy that is kept. name_copies then gives each copy its reason."""
     seen: list[tuple[str, int, dict, list[str], str]] = []
     sections = _sections(desk, keys, out)
     for key in keys:
@@ -472,27 +506,16 @@ def mark_copies(desk: Desk, keys: list[str], out: dict[str, dict]) -> None:
                     continue
                 kept_decided = bool(_decided(desk, okey))
                 loser, loser_key, kept = (o, okey, here) if _printed(s) > _printed(o) and not kept_decided else (s, key, there)
-                second = loser is s and second_photo(desk, keys, out, (key, i), (okey, oi))
-                loser.update(status="skip", reason=SECOND_PHOTO if second else "duplicate", continues=False, likely=False,
-                             sure=bool(mine and mine == theirs and not loser["error"]), copy_of=okey if loser is s else key)
-                loser["notes"].insert(0, f"its questions begin the same way as those of {kept}"
-                                      + (": a second photo of it, so the paper's next page still goes with that paper" if second
-                                         else ": one paper photographed twice")
-                                      + ("" if mine and theirs else " (or set again in a year one of them does not print: check)"))
+                # its reason and note come in name_copies, once every copy is known
+                loser.update(status="skip", reason="duplicate", continues=False, likely=False,
+                             sure=bool(mine and mine == theirs and not loser["error"]),
+                             copy={"of": [okey, oi] if loser is s else [key, i], "note": f"its questions begin the same way as those of {kept}",
+                                   "otherwise": ": one paper photographed twice",
+                                   "check": "" if mine and theirs else " (or set again in a year one of them does not print: check)"})
                 if len(out[loser_key]["parts"]) == 1:
                     out[loser_key]["duplicate"] = {"label": kept, "of": okey if loser is s else key, "by": "questions"}
                 break
             seen.append((key, i, s, qs, section))
-    copy = False  # a page with no header after a skipped copy goes with it (decisions.pieces skips it too): say so
-    for key in keys:
-        for s in (out.get(key) or {"parts": []})["parts"]:
-            if s["status"] == "skip" and s["reason"] in PASSED_OVER:
-                continue  # the page after it reaches past it (decisions.passed_over)
-            if s["continues"] and s["status"] == "use":
-                if copy:
-                    s["notes"].insert(0, "continues a paper that is suggested Skip as a copy: it goes with that paper")
-            elif s["status"] in ("use", "held", "skip"):
-                copy = s["status"] == "skip"
 
 
 # ------------------------------------------------------------ putting the answers into the suggestions

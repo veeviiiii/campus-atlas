@@ -47,6 +47,11 @@ def section_page(section: str, subject=None, questions=CPP, date="10/03/2026") -
     return reading(("question paper", paper(exam_title="Internal Test I", subject_name=subject, date=date, questions=list(questions), **head)))
 
 
+def half(subject: str, questions: list[str]) -> tuple:
+    """One of two half-sheet papers on a page (reading(half(...), half(...), split="h"))."""
+    return "question paper", paper(exam_title="Internal Test I", subject_name=subject, date="10/03/2026", questions=questions, **HEAD)
+
+
 class Desk(unittest.TestCase):
     def before(self, desk, keys):
         return suggest.suggestions(desk, keys, COURSES, subjects_for, {}, worked=False)
@@ -292,9 +297,11 @@ class Copies(Desk):
         first = page(subject="Mathematics II", date="10/03/2026", questions=CPP)
         more = reading(("question paper", paper(has_header=False)))
         keys = [f"p.pdf#{n}" for n in range(1, 6)]
-        # a third photo found by its questions; one after a copy found by its picture; one after an answer sheet
+        # a third photo found by its questions; one after a copy found by its picture; one found by its picture
+        # after a retake found by its questions; one after an answer sheet
         for reads, dupes in (({"p.pdf#2": first, "p.pdf#3": first, "p.pdf#4": first}, {}),
                              ({"p.pdf#3": first, "p.pdf#4": first}, {"p.pdf#2": {"label": '"p.pdf" page 1 in this folder', "of": "p.pdf#1"}}),
+                             ({"p.pdf#2": first, "p.pdf#4": first}, {"p.pdf#3": {"label": '"p.pdf" page 1 in this folder', "of": "p.pdf#1"}}),
                              ({"p.pdf#2": reading(("answer sheet", None)), "p.pdf#3": first, "p.pdf#4": first}, {})):
             desk = decisions.Desk(reads={"p.pdf#1": first, **reads, "p.pdf#5": more})
             out = suggest.suggestions(desk, keys, COURSES, subjects_for, dupes)
@@ -303,7 +310,6 @@ class Copies(Desk):
 
     def test_both_halves_of_a_split_page_photographed_again_are_second_photos(self):
         """Two half-sheet papers on one page, the page photographed again, then the lower paper's next page."""
-        half = lambda subject, qs: ("question paper", paper(exam_title="Internal Test I", subject_name=subject, date="10/03/2026", questions=qs, **HEAD))
         two = reading(half("Mathematics II", CPP), half("NM", ROOTS), split="h")
         keys = ["s.pdf#1", "s.pdf#2", "s.pdf#3"]
         desk = decisions.Desk(reads={"s.pdf#1": two, "s.pdf#2": two, "s.pdf#3": reading(("question paper", paper(has_header=False)))})
@@ -319,6 +325,32 @@ class Copies(Desk):
                               pages={"p.pdf#1": Page(parts=[Part(status="skip", reason="blurred")])})
         self.assertEqual(self.after(desk, keys)["p.pdf#2"]["status"], "use")
         self.assertEqual(self.taken(desk, keys), [("skip", None), ("use", None), ("use", "p.pdf#2:0")])
+
+    def test_one_half_of_a_split_page_photographed_again_is_a_copy(self):
+        """Only the upper paper retaken: the next page may go on with either paper, so it is skipped with the copy, and Write says so."""
+        keys = ["s.pdf#1", "s.pdf#2", "s.pdf#3"]
+        desk = decisions.Desk(reads={"s.pdf#1": reading(half("Mathematics II", CPP), half("NM", ROOTS), split="h"),
+                                     "s.pdf#2": reading(half("Mathematics II", CPP)), "s.pdf#3": reading(("question paper", paper(has_header=False)))})
+        s = self.after(desk, keys)["s.pdf#2"]
+        self.assertEqual((s["status"], s["reason"]), ("skip", "duplicate"))
+        self.assertEqual(self.taken(desk, keys)[-1], ("skip", "s.pdf#2:0"))
+
+    def test_a_page_decided_between_a_page_and_its_copy_is_taken_as_decided(self):
+        """What the maintainer decided wins over what is suggested for that page: a paper of its own (a
+        look-alike) or a copy between, and the page after the copy is skipped with it; a second photo between
+        is passed over."""
+        keys = [f"p.pdf#{n}" for n in range(1, 5)]
+        like = {"label": '"p.pdf" page 1 in this folder', "of": "p.pdf#1"}
+        dupes = {"p.pdf#2": like, "p.pdf#3": like}
+        for between, then in ((Part(status="use", subject="numerical-analysis", kind="mst1", session="2025-26"), ("skip", "p.pdf#3:0")),
+                              (Part(status="skip", reason="duplicate"), ("skip", "p.pdf#3:0")),
+                              (Part(status="skip", reason="second photo"), ("use", "p.pdf#1:0"))):
+            desk = decisions.Desk(reads={"p.pdf#1": page(subject="Mathematics II", date="10/03/2026", questions=CPP),
+                                         "p.pdf#4": reading(("question paper", paper(has_header=False)))},
+                                  pages={"p.pdf#2": Page(parts=[between])})
+            out = suggest.suggestions(desk, keys, COURSES, subjects_for, dupes)
+            self.assertEqual(out["p.pdf#3"]["parts"][0]["reason"], "duplicate" if then[0] == "skip" else "second photo", between)
+            self.assertEqual(self.taken(desk, keys, dupes)[-1], then, between)
 
     def test_the_same_questions_in_two_printed_years_are_two_papers(self):
         keys = ["one.pdf#1", "two.pdf#1"]

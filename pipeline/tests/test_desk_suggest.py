@@ -202,7 +202,18 @@ class Suggestions(unittest.TestCase):
         desk.reads["a.pdf#2"] = reading(("question paper", paper(exam_title="TEST-II", subject_name="DE", date="Feb 2025")))
         s = self.suggestions(desk, ["a.pdf#1", "a.pdf#2"], {"a.pdf#2": one})["a.pdf#2"]["parts"][0]
         self.assertNotEqual(s["status"], "skip")
+        self.assertFalse(s["sure"])  # not taken by "Accept all sure pages": you choose
         self.assertIn('looks the same as "a.pdf" page 1 in this folder, which is skipped: keep one of the two', s["notes"])
+
+    def test_a_copy_of_a_page_skipped_as_a_copy_or_no_paper_is_skipped_too(self):
+        """Page 1 skipped as a copy (it is already in data/raw/, say) or as no paper: the same photo again is skipped with it."""
+        raw = {"label": "data/raw/x/sem5/mst2.pdf page 1, already added", "of": "data/raw/x/sem5/mst2.pdf#1"}
+        one = {"label": '"a.pdf" page 1 in this folder', "of": "a.pdf#1"}
+        for reason, dupes in (("duplicate", {"a.pdf#1": raw, "a.pdf#2": one}), ("duplicate", {"a.pdf#2": one}),
+                              ("answer sheet", {"a.pdf#2": one}), ("blurred", {"a.pdf#1": raw, "a.pdf#2": one})):
+            desk = decisions.from_dict({"pages": {"a.pdf#1": {"parts": [{"status": "skip", "reason": reason}]}}})
+            s = self.suggestions(desk, ["a.pdf#1", "a.pdf#2"], dupes)["a.pdf#2"]["parts"][0]
+            self.assertEqual((s["status"], s["reason"], s["sure"]), ("skip", "second photo", True), (reason, list(dupes)))
 
     def test_the_file_name_fills_in_what_the_paper_does_not_print(self):
         printed = dict(subject_name="DE", course_name="M.Tech (AIDS)")  # no exam, semester or year on the paper

@@ -19,7 +19,7 @@ import re
 from typing import Callable
 
 from pipeline.desk import judge
-from pipeline.desk.decisions import SECOND_PHOTO, UNDATED, Desk, pieces
+from pipeline.desk.decisions import SKIP_REASONS, UNDATED, Desk, pieces
 from pipeline.manifest import date_problem, match_exam, match_subject, session_of
 
 ROMAN = {"i": 1, "ii": 2, "iii": 3, "iv": 4, "v": 5, "vi": 6, "vii": 7, "viii": 8, "ix": 9, "x": 10}
@@ -346,22 +346,23 @@ def suggestions(desk: Desk, keys: list[str], courses: list[dict], subjects_for: 
                 sug = {"model": "", "rotation": pg.rotation, "split": pg.split, "parts": [_blank(p.rotation) for p in pg.parts], "error": ""}
             if dup:
                 sug["duplicate"] = dup
-                of = dup["of"]
-                if all(p.status == "skip" for p in desk.page(of).parts):  # the maintainer skipped the other photo: this one may be the one to keep
+                other = desk.page(dup["of"]).parts
+                if dup["of"] not in dupes and all(p.status == "skip" and p.reason.strip().lower() not in SKIP_REASONS for p in other):
+                    # the maintainer skipped the other photo for what it is (blurred, cut off), not as a copy: keep one of the two
                     for s in sug["parts"]:
+                        s["sure"] = False
                         s["notes"].insert(0, f"looks the same as {dup['label']}, which is skipped: keep one of the two")
-                else:  # a second photo of the page before it (judge.second_photo), or the start of another copy
-                    second = judge.second_photo(desk, keys, out, (key, 0), (of, judge.part_count(desk, out, of) - 1))
+                else:  # judge.name_copies gives it its reason: a second photo of the page before it, or another copy
                     for s in sug["parts"]:
-                        s.update(status="skip", reason=SECOND_PHOTO if second else "duplicate", continues=False, sure=True)
-                        s["notes"].insert(0, f"looks the same as {dup['label']}"
-                                          + (": a second photo of it, so the paper's next page still goes with that paper" if second else ""))
+                        s.update(status="skip", reason="duplicate", continues=False, sure=True,
+                                 copy={"of": [dup["of"], -1], "note": f"looks the same as {dup['label']}", "otherwise": "", "check": ""})
             out[key] = sug
         if any(p.decision.status != "todo" for p in decided.get(key, [])):  # what the maintainer decided wins
             for p in decided[key]:
                 ctx = _follow(ctx, {"status": p.decision.status, "continues": False, "course": p.decision.course, "semester": p.decision.semester})
     if worked:
         judge.apply(desk, keys, out, subjects_for)
+    judge.name_copies(desk, keys, out)
     return out
 
 

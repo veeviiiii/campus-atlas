@@ -102,7 +102,7 @@ The step bar at the top shows what is done and the one thing to do next: **Open*
   **answer sheet** or **not a question paper**, whatever else is filled in on it. Write points out each
   skipped page whose next pages are skipped with it, in case it is only a second photo. The suggestions
   say **second photo** for a page that looks the same as the page just before it, or whose questions
-  begin the same way (other photos of that page and pages of no paper may come between), and
+  begin the same way (only pages of no paper and other second photos of that page may come between), and
   **duplicate** for any other copy: check those by hand when a page after one has Continues ticked.
 - **Section** (A, B, ...) only for a test that has a separate paper per class section and prints it in
   the header ("I Semester (Section-A)", "(Section B)"). Set it on the first page of each paper; a page
@@ -200,10 +200,13 @@ course takes the course and semester of the page before it.
 - Pages are sent as they are: black out names first if you don't want them sent.
 
 **Copies:** when a folder opens, the desk compares a small picture fingerprint of every page (no model,
-no cost) and suggests **Skip: duplicate** for a page that is the same scan or photo as an earlier page
-of the folder, or as a page already in `data/raw/`, even turned or saved again as JPEG. Two different
-photos of one paper don't match by picture; once they have a subject and exam, Write warns that the
-manifest already has that subject in that exam.
+no cost) and suggests Skip for a page that is the same scan or photo as an earlier page of the folder,
+or as a page already in `data/raw/`, even turned or saved again as JPEG: **second photo** when only
+pages of no paper and other second photos of it come between it and the page it copies, **duplicate**
+otherwise (see Continues, above). If you skipped the earlier photo yourself for a reason of your own
+(blurred, say), the copy is not suggested Skip: keep one of the two. Two different photos of one paper
+don't match by picture; once they have a subject and exam, Write warns that the manifest already has
+that subject in that exam.
 
 **Opening a folder again is quick:** the fingerprints and a small picture of every page (what the
 cards show) are kept in `data/work/desk/` (never committed), by each file's size and time. A changed
