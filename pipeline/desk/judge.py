@@ -30,7 +30,7 @@ from typing import Callable
 
 from pydantic import BaseModel
 
-from pipeline.desk.decisions import PASSED_OVER, SECOND_PHOTO, SKIP_REASONS, UNDATED, Desk, different_sections, passed_over, pieces
+from pipeline.desk.decisions import PASSED_OVER, SECOND_PHOTO, UNDATED, Desk, different_sections, passed_over, pieces
 from pipeline.manifest import normalize
 from pipeline.validate import ask
 
@@ -357,9 +357,10 @@ def _label(key: str, i: int, n: int) -> str:
 
 
 def _sections(desk: Desk, keys: list[str], out: dict[str, dict]) -> dict[str, str]:
-    """Each part's class section, by "<key>:<part>". A decided first page has the maintainer's; any other
-    first page has what its suggestion reads. A part that continues a paper (decided, or suggested: it
-    prints no header) has the section of the last first page before it that is used or held."""
+    """Each part's class section, by "<key>:<part>". A decided first page has the maintainer's (a skipped
+    one, which has none, what its suggestion reads); any other first page has what its suggestion reads. A
+    part that continues a paper (decided, or suggested: it prints no header) has the section of the last
+    first page before it that is used or held."""
     decided = {p.id: p for p in pieces(desk, keys)}
     sections: dict[str, str] = {}
     last = ""
@@ -372,7 +373,7 @@ def _sections(desk: Desk, keys: list[str], out: dict[str, dict]) -> dict[str, st
                 d = p.decision
                 # a page with Continues ticked has the section of the last first page (decided or suggested),
                 # also when that page is not decided yet (then pieces() leaves this one undecided too)
-                section = last if d.continues else d.class_section
+                section = last if d.continues else d.class_section or (sug and d.status == "skip" and sug["parts"][i].get("class_section")) or ""
                 header, kept = not d.continues, d.status in ("use", "held")
             elif sug:
                 s = sug["parts"][i]
@@ -488,15 +489,19 @@ def name_copies(desk: Desk, keys: list[str], out: dict[str, dict]) -> None:
                 copy = s["status"] == "skip"
 
 
+COPY_REASONS = ("duplicate", SECOND_PHOTO)  # the skip reasons that say a page is a copy of another
+
+
 def mark_copies(desk: Desk, keys: list[str], out: dict[str, dict]) -> None:
     """Suggest Skip for the copy of a paper whose questions begin the same way as another part's. The
     copy that prints more (the year above all) is the one kept; of two that print the same, the first.
     Two papers that print different years are both kept: the same questions were set again. So are two
     that print different class sections: the Section A and B papers of one test may ask much the same.
     A page that continues a paper has that paper's section (see _sections). A part the maintainer
-    skipped is never the copy that is kept: a later photo of a part skipped as a copy or as no paper is a
-    copy too, while one of a part skipped for a reason of its own (blurred) may be the photo to keep.
-    name_copies then gives each copy its reason."""
+    skipped as a copy is matched like any other (to its own original first) but is never the copy that is
+    kept: a later photo of it is a copy too. A part skipped as no paper is never matched (an answer sheet
+    may copy out the questions of the paper), nor one skipped for a reason of its own (blurred): a later
+    photo of it may be the one to keep. name_copies then gives each copy its reason."""
     seen: list[tuple[str, int, dict, list[str], str]] = []
     sections = _sections(desk, keys, out)
     for key in keys:
@@ -507,13 +512,10 @@ def mark_copies(desk: Desk, keys: list[str], out: dict[str, dict]) -> None:
         decided = _decided(desk, key)
         for i, s in enumerate(sug["parts"]):
             qs = ((reads[i].get("paper") if i < len(reads) else None) or {}).get("questions") or []
-            if s["status"] not in ("use", "held") or len(qs) < COPY_MIN:
+            skipped = i < len(decided) and decided[i].status == "skip"
+            if s["status"] not in ("use", "held") or len(qs) < COPY_MIN or (skipped and decided[i].reason.strip().lower() not in COPY_REASONS):
                 continue
             section = sections.get(f"{key}:{i}", "")
-            if i < len(decided) and decided[i].status == "skip":
-                if decided[i].reason.strip().lower() in SKIP_REASONS:
-                    seen.append((key, i, s, qs, section))
-                continue
             for okey, oi, o, oqs, osection in seen:
                 if o["status"] == "skip" or not same_questions(qs, oqs):
                     continue
@@ -530,7 +532,7 @@ def mark_copies(desk: Desk, keys: list[str], out: dict[str, dict]) -> None:
                         s["notes"].append(note)
                     continue
                 kept_decided = bool(_decided(desk, okey))
-                loser, loser_key, kept = (o, okey, here) if _printed(s) > _printed(o) and not kept_decided else (s, key, there)
+                loser, loser_key, kept = (o, okey, here) if _printed(s) > _printed(o) and not kept_decided and not skipped else (s, key, there)
                 # its reason and note come in name_copies, once every copy is known
                 loser.update(status="skip", reason="duplicate", continues=False, likely=False,
                              sure=bool(mine and mine == theirs and not loser["error"]),
