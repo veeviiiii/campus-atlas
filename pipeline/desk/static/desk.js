@@ -437,7 +437,7 @@ function fieldsHTML(ps) {
   const head = (p) => { let f = p.follows; while (f.raw.continues && f.follows) f = f.follows; return f; };
   const heads = locked ? ps.map(head) : [], one = ps.length === 1, direct = one && heads[0] === ps[0].follows;
   const headStatus = heads.length ? common(heads.map((f) => f.d.status)) : "";
-  const first = direct ? "That page is" : one ? `Its paper starts at ${label(heads[0])}, which is` : "The papers they continue are";
+  const first = !heads.length ? "" : direct ? "That page is" : one ? `Its paper starts at ${label(heads[0])}, which is` : "The papers they continue are";
   const withIt = headStatus === "skip"
     ? ` ${first} skipped, so ${one ? "this one is" : "these are"} too. `
       + `If ${direct ? "that page" : one ? label(heads[0]) : "a paper's first page"} is only another photo of a page of the paper before it, give it the reason ${SECOND_PHOTO}: then ${one ? "this one goes" : "its pages go"} on with that paper. `
