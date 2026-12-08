@@ -446,6 +446,85 @@ class Write(unittest.TestCase):
         self.assertEqual((m["files"], m["exams"]), (None, None))
         self.assertEqual(sorted(p.name for p in self.sem1.iterdir()), ["manifest.yaml"])
 
+    def sem1_manifest(self, newline: str = "\n") -> None:
+        """Semester 1's manifest, with maths in it (as written on Windows when newline is CRLF)."""
+        self.sem1.mkdir(parents=True, exist_ok=True)
+        text = intake.template(CATALOG["courses"][0], 1).replace(
+            "subjects:\n  - id: TODO-subject-id\n    name: TODO Subject Name\n    aliases: []",
+            "subjects:\n  - id: maths\n    name: Mathematics\n    aliases: [Maths]")
+        (self.sem1 / "manifest.yaml").write_bytes(text.replace("\n", newline).encode("utf-8"))
+
+    def test_write_is_done_only_while_the_manifests_and_pdfs_are_what_a_write_would_leave(self):
+        """The pipeline reads the manifests and PDFs on disk, never the decisions: after any change made
+        since the last Write (on the desk or not), the desk must not show Write as done."""
+        import os
+
+        self.sem1_manifest("\r\n")
+        desk = self.desk()
+        sources, _ = list_sources(self.src)
+        fresh = lambda: export.freshness(self.src, desk, sources)  # noqa: E731
+        sem1, sem2 = "data/raw/test-college/bca/sem1/manifest.yaml", "data/raw/test-college/bca/sem2/manifest.yaml"
+        self.assertEqual(fresh(), {"fresh": False, "stale": {sem1: "not written yet", sem2: "not written yet"}})
+        self.write(desk)
+        self.assertEqual(fresh(), {"fresh": True, "stale": {}})
+        self.assertIn(b"\r\n", (self.sem1 / "manifest.yaml").read_bytes())  # the line endings it had
+        self.assertTrue(all(w.get("pictures") for w in desk.written.values()))
+        self.assertEqual(decisions.load(self.src).written, desk.written)  # saved with the rest
+
+        # What the manifest says (here a class section), and back: a Write would leave it as it is again.
+        desk.pages["end/two papers.pdf#1"].parts[0].class_section = "A"
+        self.assertEqual(fresh(), {"fresh": False, "stale": {sem1: "the manifest is not what the pages say now"}})
+        desk.pages["end/two papers.pdf#1"].parts[0].class_section = ""
+        self.assertEqual(fresh(), {"fresh": True, "stale": {}})
+
+        # What only the PDFs show: a black-out box, a turn, the split, the source file itself.
+        drawn = {sem1: "a page's turn, split or black-out changed since (or its source file did)"}
+        desk.pages["tests.pdf#1"].boxes[0][2] = 0.6
+        self.assertEqual(fresh(), {"fresh": False, "stale": drawn})
+        desk.pages["tests.pdf#1"].boxes[0][2] = 0.45
+        desk.pages["end/two papers.pdf#1"].parts[1].rotation = 180
+        self.assertEqual(fresh(), {"fresh": False, "stale": drawn})
+        desk.pages["end/two papers.pdf#1"].parts[1].rotation = 90
+        desk.pages["end/two papers.pdf#1"].at = 0.6
+        self.assertEqual(fresh(), {"fresh": False, "stale": drawn})
+        desk.pages["end/two papers.pdf#1"].at = 0.5
+        source = self.src / "tests.pdf"
+        st = source.stat()
+        os.utime(source, ns=(st.st_atime_ns, st.st_mtime_ns + 10**9))  # another file of the same name
+        self.assertEqual(fresh(), {"fresh": False, "stale": drawn})
+        os.utime(source, ns=(st.st_atime_ns, st.st_mtime_ns))
+        self.assertEqual(fresh(), {"fresh": True, "stale": {}})
+
+        # A PDF gone, or the manifest edited by hand.
+        pdf = self.sem1 / "bca-sem1_2024-25_end.pdf"
+        kept = pdf.read_bytes()
+        pdf.unlink()
+        self.assertEqual(fresh(), {"fresh": False, "stale": {sem1: "bca-sem1_2024-25_end.pdf is missing"}})
+        pdf.write_bytes(kept)
+        manifest = self.sem1 / "manifest.yaml"
+        text = manifest.read_bytes()
+        manifest.write_bytes(text.replace(b"subject: c-lang", b"subject: maths"))
+        self.assertEqual(fresh(), {"fresh": False, "stale": {sem1: "the manifest is not what the pages say now"}})
+        manifest.write_bytes(text.replace(b"\r\n", b"\n"))  # the same lines, other line endings
+        self.assertEqual(fresh(), {"fresh": True, "stale": {}})
+
+        # Written by a desk from before this check: it cannot know what that one drew, so once more.
+        del desk.written[sem2]["pictures"]
+        self.assertEqual(fresh(), {"fresh": False, "stale": {sem2: "written by an older desk, which did not note what it drew"}})
+        self.write(desk)
+        self.assertEqual(fresh(), {"fresh": True, "stale": {}})
+
+        # A page now goes to a semester not written yet; a plan with errors cannot be written at all.
+        desk.pages["tests.pdf#3"].parts[0] = Part(status="use", course="bca", semester=3, subject="maths", kind="mst1", session="2024-25")
+        self.assertEqual(fresh()["stale"].get("data/raw/test-college/bca/sem3/manifest.yaml"), "not written yet")
+        desk.pages["tests.pdf#3"].parts[0] = Part(status="use", course="bca", semester=1, kind="mst1", session="2024-25")  # no subject
+        self.assertFalse(fresh()["fresh"])
+
+    def test_a_written_entry_keeps_its_fingerprint_and_an_older_one_has_none(self):
+        written = {"m.yaml": {"files": ["a.pdf"], "exams": ["mst1"], "subjects": [], "pictures": "0123abcd"},
+                   "old.yaml": {"files": ["b.pdf"], "exams": [], "subjects": []}}
+        self.assertEqual(decisions.from_dict({"written": written}).written, written)
+
     def test_a_pdf_the_desk_did_not_make_is_never_touched(self):
         self.sem1.mkdir(parents=True)
         make_pdf(self.sem1 / "bca-sem1_2024-25_mst1.pdf", 1)  # made by hand, before the desk
@@ -792,6 +871,32 @@ class Server(Write):
         status, _ = self.request("PUT", "/api/state", {"pages": {"tests.pdf#1": {"rotation": 45}}})
         self.assertEqual(status, 400)
         self.assertEqual(decisions.load(self.src).pages["tests.pdf#1"].rotation, 270)  # a bad state is not saved
+
+    def test_the_desk_says_when_the_manifests_are_older_than_the_decisions(self):
+        """Opening a folder, or a Write, says whether the manifests on disk are what a Write would leave now."""
+        self.sem1_manifest()
+        sem1 = "data/raw/test-college/bca/sem1/manifest.yaml"
+        state = decisions.to_dict(self.desk())
+        self.assertEqual(self.request("PUT", "/api/state", state)[0], 200)
+        info = json.loads(self.request("GET", "/api/folder")[1])
+        self.assertEqual((info["written"], info["written_fresh"], info["stale"].get(sem1)), ([], False, "not written yet"))
+        status, body = self.request("POST", "/api/write", {})
+        self.assertEqual(status, 200)
+        r = json.loads(body)
+        self.assertEqual((r["written_fresh"], r["stale"]), (True, {}))
+        self.assertIn(sem1, r["written"])
+        self.app.open(self.src)  # opened again, nothing changed: Write is done
+        self.wait(lambda: self.app.dupes_ready)
+        info = json.loads(self.request("GET", "/api/folder")[1])
+        self.assertEqual((info["written_fresh"], info["stale"]), (True, {}))
+        # A change since (say, saved while the desk was closed), then the folder opened again: write again.
+        state["pages"]["end/two papers.pdf#1"]["parts"][0]["class_section"] = "B"
+        self.assertEqual(self.request("PUT", "/api/state", state)[0], 200)
+        self.app.open(self.src)
+        self.wait(lambda: self.app.dupes_ready)
+        info = json.loads(self.request("GET", "/api/folder")[1])
+        self.assertEqual((info["written_fresh"], info["stale"]), (False, {sem1: "the manifest is not what the pages say now"}))
+        self.assertIn(sem1, info["written"])
 
     def test_pictures(self):
         thumb = "/api/thumb?src=tests.pdf&page=1&rot=90&split=h&at=0.5&part=1&prot=0&boxes=0.1,0.1,0.5,0.2&w=100"

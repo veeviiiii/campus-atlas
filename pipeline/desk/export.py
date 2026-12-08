@@ -21,9 +21,14 @@ desk only changes what it added itself, recorded in desk-decisions.json under `w
 subjects and files, and its "Held back" lines in the header comment. Writing again replaces those in
 place; an existing exam id is never renamed or moved. A PDF name already used by a file the desk did
 not write gets _2, _3 (the desk never adds pages to a PDF it did not make).
+
+The pipeline reads the manifests and PDFs on disk, never the decisions. So the desk shows Write as done
+only while those are what a Write would leave now (freshness): a change made since, on the desk or
+not, needs another Write first.
 """
 
 import contextlib
+import hashlib
 import io
 import itertools
 import json
@@ -38,7 +43,7 @@ import yaml
 from pipeline import intake
 from pipeline.desk.decisions import SECOND_PHOTO, SESSION, UNDATED, Desk, Piece, different_sections, exam_key, pieces, save
 from pipeline.desk.geometry import render_part
-from pipeline.desk.sources import Source, load_page, page_key
+from pipeline.desk.sources import Source, load_page, page_key, stamp
 from pipeline.manifest import EXAM_KINDS, date_problem, exam_kind, is_undated, same_sitting_twice, session_of, undated_id, undated_number
 from pipeline.manifest import papers as manifest_papers
 
@@ -544,13 +549,60 @@ def write(folder: Path, desk: Desk, sources: list[Source], log=lambda msg: None,
         for name in t.remove:
             log(f"{t.rel}: removing {name} (no page goes there any more)")
             (t.path.parent / name).unlink(missing_ok=True)
-        files = [{**f, "pages": [{k: v for k, v in p.items() if k != "piece"} for p in f["pages"]]} for f in t.files]
-        text = merge(t.text, exams=t.exams, subjects=t.subjects, files=files, held=t.held, before=t.before, desk_name=desk_name)
+        text = manifest_text(t, desk_name)
         yaml.safe_load(text)  # never leave a manifest the pipeline cannot read
         _write_text(t.path, text)
-        desk.written[t.rel] = {"files": [f["file"] for f in t.files], "exams": [e["id"] for e in t.exams], "subjects": [s["id"] for s in t.subjects]}
+        desk.written[t.rel] = {"files": [f["file"] for f in t.files], "exams": [e["id"] for e in t.exams], "subjects": [s["id"] for s in t.subjects],
+                               "pictures": pictures(folder, desk, t)}
         save(folder, desk, only)  # after each manifest, so a crash midway still knows what the desk wrote
     for t in plan.targets:
         ok, printed = check(t.path)
         results.append({"manifest": t.rel, "ok": ok, "check": printed})
     return plan, results
+
+
+def manifest_text(t: Target, desk_name: str) -> str:
+    """The manifest as Write leaves it, made from the manifest as it is now."""
+    files = [{**f, "pages": [{k: v for k, v in p.items() if k != "piece"} for p in f["pages"]]} for f in t.files]
+    return merge(t.text, exams=t.exams, subjects=t.subjects, files=files, held=t.held, before=t.before, desk_name=desk_name)
+
+
+def pictures(folder: Path, desk: Desk, t: Target) -> str:
+    """A fingerprint of what Write draws into the PDFs of one manifest: each page's source file (by size
+    and time), turn, split and black-out boxes, PDF by PDF. The manifest does not show these, so Write
+    keeps the fingerprint in `written`, to tell later whether the PDFs are older than the decisions."""
+    rows = []
+    for f in t.files:
+        for p in f["pages"]:
+            piece: Piece = p["piece"]
+            src, n = piece.key.rsplit("#", 1)
+            pg = desk.page(piece.key)
+            try:
+                when = stamp(folder / src)
+            except OSError:  # the source is gone: it can never match what was drawn from it
+                when = "gone"
+            rows.append([f["file"], src, int(n), when, pg.rotation, pg.split, pg.at if pg.split else None, pg.boxes,
+                         piece.part, pg.parts[piece.part].rotation])
+    return hashlib.sha256(json.dumps(rows).encode()).hexdigest()[:16]
+
+
+def freshness(folder: Path, desk: Desk, sources: list[Source], only: str = "") -> dict:
+    """Whether the manifests and PDFs on disk are what a Write would leave now: {"fresh": every one is and
+    the plan can be written, "stale": {manifest: why not}}. The pipeline reads them as they are on disk,
+    so after a change (made on the desk or not) they stay out of date until the next Write."""
+    plan = make_plan(folder, desk, sources, only)
+    desk_name = only or folder.name
+    stale = {}
+    for t in plan.targets:
+        done = desk.written.get(t.rel)
+        if not t.exists or done is None:
+            stale[t.rel] = "not written yet"
+        elif manifest_text(t, desk_name) != t.text:
+            stale[t.rel] = "the manifest is not what the pages say now"
+        elif missing := [f["file"] for f in t.files if not (t.path.parent / f["file"]).is_file()]:
+            stale[t.rel] = f"{missing[0]} is missing"
+        elif "pictures" not in done:
+            stale[t.rel] = "written by an older desk, which did not note what it drew"
+        elif done["pictures"] != pictures(folder, desk, t):
+            stale[t.rel] = "a page's turn, split or black-out changed since (or its source file did)"
+    return {"fresh": bool(plan.targets) and not plan.errors and not stale, "stale": stale}

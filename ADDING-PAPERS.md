@@ -232,6 +232,12 @@ subject, a date outside its session, a subject the manifest already has in that 
 Writing again after a change replaces only what the desk wrote before. Edit pages in the desk, not
 the desk's own lines in the manifest (the next write would put them back).
 
+The pipeline reads the manifests and PDFs on disk, never the desk's decisions. So step 4 of the bar
+shows a tick only while they are what a Write would leave now. After any change since the last
+Write (a page decided again, a section set, a black-out moved, `desk-decisions.json` edited with the
+desk closed), it says **changed: write again**, and **Run the pipeline** says so too until you write.
+A folder last written by a desk older than this check asks for one more Write, once.
+
 **Run the pipeline** (after writing, or step 5 of the bar, on a manifest the desk wrote) runs step 7,
 shows its log as it goes and, at the end, the run report's **Unsure** list. Carry on from step 8.
 **Stop** (beside "running") ends a run; every model answer is cached as it arrives, so running again

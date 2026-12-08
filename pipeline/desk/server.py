@@ -330,13 +330,24 @@ class App:
         return {
             "folder": str(self.folder / self.only) if self.only else str(self.folder), "name": self.only or self.folder.name,
             "only": self.only, "state_file": decisions.state_file(self.folder, self.only).name, "inbox": self.in_inbox(self.folder),
-            "written": sorted(self.desk.written),
+            **self.written_info(),
             "sources": [{"id": s.id, "kind": s.kind, "pages": s.pages} for s in self.sources], "broken": self.broken,
             "state": state, "reader": {"model": reader.model_name(), "problem": reader.problem()},
             "courses": [{"id": c["id"], "name": c["name"], "school": c["school"], "semesters": c["years"] * 2} for c in self.courses()],
             "kinds": [{"id": k, "name": export.KIND_NAMES[k]} for k in EXAM_KINDS],
             "skip_reasons": list(decisions.SKIP_REASONS), "held_reasons": list(decisions.HELD_REASONS),
         }
+
+    def written_info(self) -> dict:
+        """The manifests the desk wrote, and whether they and their PDFs are what a Write would leave now
+        (export.freshness): the desk shows Write as done only then."""
+        with self.lock:
+            try:
+                fresh = export.freshness(self.folder, self.desk, self.sources, self.only)
+            except Exception as e:  # a manifest that no longer reads, say: opening the folder still works, and Write shows what is wrong
+                print(f"Could not compare the manifests with the decisions: {e}", flush=True)
+                fresh = {"fresh": False, "stale": {}}
+            return {"written": sorted(self.desk.written), "written_fresh": fresh["fresh"], "stale": fresh["stale"]}
 
     def save_state(self, d: dict) -> None:
         with self.lock:
@@ -743,7 +754,7 @@ def make_handler(app: App, port: int):
             if m == ("POST", "/api/write"):
                 with app.lock:
                     plan, results = export.write(app.folder, app.desk, app.sources, log=lambda s: print(s, flush=True), only=app.only)
-                return self.json({"plan": export.summary(plan), "results": results, "written": sorted(app.desk.written)})
+                return self.json({"plan": export.summary(plan), "results": results, **app.written_info()})
             if m == ("POST", "/api/run"):
                 rel = self.body()["manifest"]
                 if not (intake.ROOT / rel).is_file() or not rel.startswith("data/raw/"):

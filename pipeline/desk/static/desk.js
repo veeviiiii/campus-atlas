@@ -35,7 +35,8 @@ const S = {
   dirty: false,
   run: null, // { next, text, last }: the pipeline run started from this page, last = the latest GET /api/run
   written: [], // the manifests the desk wrote for this folder
-  writtenFresh: false, // nothing changed since they were written
+  writtenFresh: false, // they and their PDFs are what a Write would leave now (the server checks on opening and after a Write)
+  stale: {}, // manifest -> why it is not, as the server last checked; null after a change since (not known)
   keysOpen: false,
   browseFrom: "",
   toastTimer: null,
@@ -166,6 +167,7 @@ function ensureManifest(c, sem) {
 function changed() {
   S.dirty = true;
   S.writtenFresh = false;
+  S.stale = null; // which manifests the change touched is known again only when the server checks (on opening, after a Write)
   $("#saved").textContent = "Saving…";
   clearTimeout(S.saveTimer);
   S.saveTimer = setTimeout(save, 400);
@@ -1262,6 +1264,7 @@ function updateSteps() {
   else if (waiting) next = ["check", `${waiting} page${s(waiting)} suggested: check each against its picture, then accept (A) or fix it.`, take];
   else if (todo && canRead && unread && !r.total) next = ["read", `${todo} to sort. Let the model read the pages first, or start yourself.`, ["Read pages", "read"]];
   else if (todo) next = ["check", `${todo} left to decide: use, skip or held back.`, ["Next page to do", "todo"]];
+  else if (!S.writtenFresh && S.written.length) next = ["write", "The manifests on disk are not what your decisions say now, and the pipeline reads them as they are: write again before you run it.", ["Write…", "write"]];
   else if (!S.writtenFresh) next = ["write", "Every page is decided. Write the PDFs and manifests: you see what will be written first.", ["Write…", "write"]];
   else if (running) next = ["run", "The pipeline is running.", ["Show it", "run"]];
   else if (failed && runs.length > 1) next = ["run", `${failed} of the ${runs.length} runs did not finish: their logs are in step 5.`, ["Show it", "run"]];
@@ -1471,8 +1474,7 @@ function load(info) {
   S.sugs = {};
   S.read = null;
   S.filter = "all";
-  S.written = info.written;
-  S.writtenFresh = info.written.length > 0;
+  setWritten(info);
   if (S.run && S.run.last && S.run.last.done) S.run = null;
   show("desk");
   showReadProgress();
@@ -1508,8 +1510,15 @@ async function attachRun() {
 const sheetBody = () => $("#sheet-body");
 $("#sheet-close").addEventListener("click", () => $("#sheet").close());
 
+/** What the server says about the manifests the desk wrote: which, and whether they are what a Write would leave now. */
+function setWritten(r) {
+  S.written = r.written;
+  S.writtenFresh = r.written_fresh;
+  S.stale = r.stale;
+}
+
 $("#btn-write").addEventListener("click", async () => {
-  $("#sheet").showModal();
+  if (!$("#sheet").open) $("#sheet").showModal(); // also opened from the Run sheet ("Write again…")
   $("#sheet-title").textContent = "Write PDFs and manifests";
   sheetBody().innerHTML = `<p class="muted">Checking every page…</p>`;
   await save();
@@ -1563,8 +1572,7 @@ $("#sheet").addEventListener("click", async (e) => {
       const r = await api("POST", "/api/write");
       if (!r.results.length) return showPlan(r.plan, true);
       showResults(r);
-      S.written = r.written;
-      S.writtenFresh = true;
+      setWritten(r);
       updateSteps();
       // Subjects and exams now live in the manifests: reload them.
       S.manifests = {};
@@ -1576,6 +1584,7 @@ $("#sheet").addEventListener("click", async (e) => {
   const run = e.target.closest("[data-run]");
   if (run) startRun(run.dataset.run);
   if (e.target.closest("[data-stop-run]")) stopRun();
+  if (e.target.closest("[data-write-again]")) $("#btn-write").click();
 });
 
 function showResults(r) {
@@ -1662,9 +1671,14 @@ async function stopRun() {
 function showRunSheet() {
   if (!$("#sheet").open) $("#sheet").showModal();
   $("#sheet-title").textContent = "Run the pipeline";
+  const old = !S.writtenFresh; // the pipeline would run on manifests and PDFs that are not what the decisions say now
   sheetBody().innerHTML = S.written.length
-    ? `<p class="muted">The pipeline reads the PDFs of a manifest and builds the pack the site shows. It calls the model with the API key in <code>.env</code>: about 4 calls per page; answers already received are cached in <code>data/work/cache</code>, so running again is cheap. Runs go one at a time: Run pressed during a run waits its turn, so several semesters can be left to run one after another.</p>
-      ${S.written.map((m) => `<div class="target row"><code>${esc(m)}</code><span class="grow"></span><button type="button" class="primary small" data-run="${esc(m)}">Run the pipeline</button></div>`).join("")}<div id="run"></div>`
+    ? `${old ? `<div class="row stale"><p class="warn grow">The manifests and PDFs on disk are not what your decisions say now (something changed since the last Write). The pipeline reads them as they are on disk, so write again first.</p><button type="button" class="primary" data-write-again>Write again…</button></div>` : ""}
+      <p class="muted">The pipeline reads the PDFs of a manifest and builds the pack the site shows. It calls the model with the API key in <code>.env</code>: about 4 calls per page; answers already received are cached in <code>data/work/cache</code>, so running again is cheap. Runs go one at a time: Run pressed during a run waits its turn, so several semesters can be left to run one after another.</p>
+      ${S.written.map((m) => {
+        const why = S.stale ? S.stale[m] : "", behind = S.stale ? !!why : old; // as the server last checked; after a change since, any of them may be
+        return `<div class="target row"><code>${esc(m)}</code>${why ? ` <span class="warn small">${esc(why)}</span>` : ""}<span class="grow"></span><button type="button" class="${behind ? "" : "primary "}small" data-run="${esc(m)}">${behind ? "Run as it is on disk" : "Run the pipeline"}</button></div>`;
+      }).join("")}<div id="run"></div>`
     : `<p class="muted">Nothing is written yet: write the PDFs and manifests first (step 4).</p>${S.run ? `<div id="run"></div>` : ""}`;
   renderRun();
 }

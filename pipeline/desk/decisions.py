@@ -4,7 +4,8 @@
 The desk page sends the whole state after every change; the server checks it here and writes it
 atomically, so closing the page loses nothing and opening the folder again restores the work.
 `written` is the server's own record of what the desk put into which manifest (so writing again
-replaces its own entries and never touches anything else); the page never changes it. `reads` is
+replaces its own entries and never touches anything else, and the desk can tell when the manifests
+and PDFs on disk are older than the decisions: export.freshness); the page never changes it. `reads` is
 what the model read on each page ("Read pages"): raw material for suggestions, never a decision.
 `judged` is what the model answered about subjects (judge.py): the same, raw material only.
 """
@@ -61,7 +62,7 @@ class Desk:
     pages: dict[str, Page] = field(default_factory=dict)  # "<source>#<page>" -> Page
     subjects: dict[str, list[dict]] = field(default_factory=dict)  # "<course>/<sem>" -> new subjects [{id, name, aliases}]
     exam_dates: dict[str, str] = field(default_factory=dict)  # exam_key() -> "2024-12" or "2024"; none: no date printed
-    written: dict[str, dict] = field(default_factory=dict)  # manifest path in the repo -> {files, exams, subjects}
+    written: dict[str, dict] = field(default_factory=dict)  # manifest path in the repo -> {files, exams, subjects, pictures}
     reads: dict[str, dict] = field(default_factory=dict)  # "<source>#<page>" -> the model's reading (reader.py)
     judged: dict[str, dict] = field(default_factory=dict)  # {"names": {"<course>/<sem>": {name key: answer}}, "subjects": {"<key>:<part>": answer}}
 
@@ -122,6 +123,15 @@ def _page(d: dict, where: str) -> Page:
     return pg
 
 
+def _written(v: dict) -> dict:
+    """What the desk wrote into one manifest: its files, exams and subjects, and `pictures`, a fingerprint
+    of what it drew into those PDFs (export.pictures; none from a desk older than that)."""
+    out = {n: list(v.get(n, [])) for n in ("files", "exams", "subjects")}
+    if v.get("pictures"):
+        out["pictures"] = str(v["pictures"])
+    return out
+
+
 def from_dict(d: dict) -> Desk:
     """Check a state sent by the page (or read from disk); ValueError says what is wrong."""
     if d.get("version", VERSION) != VERSION:
@@ -130,7 +140,7 @@ def from_dict(d: dict) -> Desk:
     for key, subs in (d.get("subjects") or {}).items():
         desk.subjects[str(key)] = [{"id": str(s["id"]), "name": str(s["name"]), "aliases": [str(a) for a in s.get("aliases", [])]} for s in subs]
     desk.exam_dates = {str(k): str(v) for k, v in (d.get("exam_dates") or {}).items()}
-    desk.written = {str(k): {n: list(v.get(n, [])) for n in ("files", "exams", "subjects")} for k, v in (d.get("written") or {}).items()}
+    desk.written = {str(k): _written(v) for k, v in (d.get("written") or {}).items()}
     desk.reads = {str(k): dict(v) for k, v in (d.get("reads") or {}).items() if isinstance(v, dict)}
     desk.judged = {str(k): dict(v) for k, v in (d.get("judged") or {}).items() if isinstance(v, dict)}
     return desk

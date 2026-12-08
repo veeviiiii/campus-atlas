@@ -228,6 +228,8 @@ dialog .sheet { padding: 20px 22px; }
 .browse button:hover { background: var(--card); }
 .target { border: 1px solid var(--border); border-radius: 14px; padding: 12px 14px; margin: 10px 0; }
 .target ul { margin: 4px 0; padding-left: 18px; }
+.stale { border: 1px solid color-mix(in srgb, var(--warn) 45%, transparent); border-radius: 14px; padding: 10px 14px; gap: 12px; }
+.stale p { margin: 0; }
 .target li { margin: 2px 0; }
 .problems li { margin: 3px 0; }
 .problems button { padding: 0 8px; margin-left: 6px; }
