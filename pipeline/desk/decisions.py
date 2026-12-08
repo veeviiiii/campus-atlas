@@ -62,7 +62,7 @@ class Desk:
     pages: dict[str, Page] = field(default_factory=dict)  # "<source>#<page>" -> Page
     subjects: dict[str, list[dict]] = field(default_factory=dict)  # "<course>/<sem>" -> new subjects [{id, name, aliases}]
     exam_dates: dict[str, str] = field(default_factory=dict)  # exam_key() -> "2024-12" or "2024"; none: no date printed
-    written: dict[str, dict] = field(default_factory=dict)  # manifest path in the repo -> {files, exams, subjects, pictures}
+    written: dict[str, dict] = field(default_factory=dict)  # manifest path in the repo -> {files, exams, subjects, pictures, pdfs}
     reads: dict[str, dict] = field(default_factory=dict)  # "<source>#<page>" -> the model's reading (reader.py)
     judged: dict[str, dict] = field(default_factory=dict)  # {"names": {"<course>/<sem>": {name key: answer}}, "subjects": {"<key>:<part>": answer}}
 
@@ -124,11 +124,14 @@ def _page(d: dict, where: str) -> Page:
 
 
 def _written(v: dict) -> dict:
-    """What the desk wrote into one manifest: its files, exams and subjects, and `pictures`, a fingerprint
-    of what it drew into those PDFs (export.pictures; none from a desk older than that)."""
+    """What the desk wrote into one manifest: its files, exams and subjects; `pictures`, a fingerprint of
+    what it drew into those PDFs (export.pictures); `pdfs`, how to know each PDF again (export.pdf_mark).
+    A desk older than export.freshness noted neither."""
     out = {n: list(v.get(n, [])) for n in ("files", "exams", "subjects")}
     if v.get("pictures"):
         out["pictures"] = str(v["pictures"])
+    if isinstance(v.get("pdfs"), dict):
+        out["pdfs"] = {str(name): [str(x) for x in mark] for name, mark in v["pdfs"].items()}
     return out
 
 

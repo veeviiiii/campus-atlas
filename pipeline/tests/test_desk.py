@@ -15,6 +15,8 @@ from pipeline.desk.decisions import Desk, Page, Part
 from pipeline.desk.sources import list_sources
 
 RED = (255, 0, 0)
+OLDER_DESK = "written by an older desk: write once more, so the desk can tell from now on"
+OTHER_PDF = "{} is not the PDF the desk wrote last (changed since, or a Write stopped midway)"
 CATALOG = {"courses": [{"id": "bca", "name": "BCA", "school": "Test School", "college": "test-college", "field": "computer-applications", "years": 3}]}
 
 
@@ -227,6 +229,11 @@ class Names(unittest.TestCase):
         self.assertEqual(new, {("undated", "end"): "end-undated", ("2024-25", "end"): "end", ("undated-2", "end"): "end-undated-2", ("undated", "mst1"): "mst1-undated"})
         by_hand = [{"id": "end-undated", "date": None, "session": None}]
         self.assertEqual(export.assign_exam_ids(by_hand, [("undated", "end")]), {("undated", "end"): "end-undated-2"})
+        # The desk's own keep their ids when another desk adds one after them; a new one comes after every other.
+        later = [{"id": "end-undated-2", "date": None, "session": None}]
+        self.assertEqual(export.assign_exam_ids(later, [("undated", "end"), ("undated-2", "end")], own=["end-undated"]),
+                         {("undated", "end"): "end-undated", ("undated-2", "end"): "end-undated-3"})
+        self.assertEqual(export.assign_exam_ids(by_hand, [("undated", "end")], own=["end-undated"]), {("undated", "end"): "end-undated-2"})  # taken since
         self.assertEqual(export.session_label("undated-2"), "no year printed (2)")
         self.assertEqual(export.exam_lines({"id": "end-undated", "name": "End Sem", "date": None, "session": None}, 2),
                          ["  - {id: end-undated, name: End Sem, date: null, session: null}   # no year printed"])
@@ -316,6 +323,23 @@ class Merge(unittest.TestCase):
     def test_removing_the_desks_entries_gives_back_the_original(self):
         once = self.merged()
         self.assertEqual(export.merge(once, exams=[], subjects=[], files=[], held=[], before=self.mine, desk_name="M.Tech Int AIDS 5 year"), SEM5)
+
+    def test_held_back_lines_stay_where_they_are(self):
+        """Writing again gives the same text, after another desk added its own lines, and in a manifest with no
+        header comment; taking them away gives the original back."""
+        once = self.merged()
+        other = export.merge(once, exams=[], subjects=[], files=[], held=["page 9: no subject"], before=self.nothing, desk_name="Other senior")
+        self.assertEqual(self.merged(other, before=self.mine), other)
+        bare = SEM5.split("\n\n", 1)[1]
+        self.assertFalse(bare.startswith("#"))
+        once = self.merged(bare)
+        self.assertTrue(once.startswith("# Held back by the intake desk"))
+        self.assertEqual(self.merged(once, before=self.mine), once)
+        both = export.merge(once, exams=[], subjects=[], files=[], held=["page 9: no subject"], before=self.nothing, desk_name="Other senior")
+        self.assertEqual(self.merged(both, before=self.mine), both)
+        none = dict(exams=[], subjects=[], files=[], held=[])
+        alone = export.merge(both, **none, before=self.mine, desk_name="M.Tech Int AIDS 5 year")
+        self.assertEqual(export.merge(alone, **none, before=self.nothing, desk_name="Other senior"), bare)
 
     def test_another_desks_held_back_lines_are_left_alone(self):
         once = self.merged()
@@ -482,6 +506,9 @@ class Write(unittest.TestCase):
         desk.pages["tests.pdf#1"].boxes[0][2] = 0.6
         self.assertEqual(fresh(), {"fresh": False, "stale": drawn})
         desk.pages["tests.pdf#1"].boxes[0][2] = 0.45
+        desk.pages["tests.pdf#1"].rotation = 180  # the whole page turned
+        self.assertEqual(fresh(), {"fresh": False, "stale": drawn})
+        desk.pages["tests.pdf#1"].rotation = 0
         desk.pages["end/two papers.pdf#1"].parts[1].rotation = 180
         self.assertEqual(fresh(), {"fresh": False, "stale": drawn})
         desk.pages["end/two papers.pdf#1"].parts[1].rotation = 90
@@ -495,11 +522,15 @@ class Write(unittest.TestCase):
         os.utime(source, ns=(st.st_atime_ns, st.st_mtime_ns))
         self.assertEqual(fresh(), {"fresh": True, "stale": {}})
 
-        # A PDF gone, or the manifest edited by hand.
+        # A PDF gone or replaced, or the manifest edited by hand.
         pdf = self.sem1 / "bca-sem1_2024-25_end.pdf"
         kept = pdf.read_bytes()
         pdf.unlink()
         self.assertEqual(fresh(), {"fresh": False, "stale": {sem1: "bca-sem1_2024-25_end.pdf is missing"}})
+        pdf.write_bytes(kept)  # the same bytes at another time (a copy from a backup): still the desk's PDF
+        self.assertEqual(fresh(), {"fresh": True, "stale": {}})
+        pdf.write_bytes(kept + b"\n% made again by hand\n")
+        self.assertEqual(fresh(), {"fresh": False, "stale": {sem1: OTHER_PDF.format("bca-sem1_2024-25_end.pdf")}})
         pdf.write_bytes(kept)
         manifest = self.sem1 / "manifest.yaml"
         text = manifest.read_bytes()
@@ -510,7 +541,8 @@ class Write(unittest.TestCase):
 
         # Written by a desk from before this check: it cannot know what that one drew, so once more.
         del desk.written[sem2]["pictures"]
-        self.assertEqual(fresh(), {"fresh": False, "stale": {sem2: "written by an older desk, which did not note what it drew"}})
+        del desk.written[sem1]["pdfs"]
+        self.assertEqual(fresh(), {"fresh": False, "stale": {sem1: OLDER_DESK, sem2: OLDER_DESK}})
         self.write(desk)
         self.assertEqual(fresh(), {"fresh": True, "stale": {}})
 
@@ -521,9 +553,66 @@ class Write(unittest.TestCase):
         self.assertFalse(fresh()["fresh"])
 
     def test_a_written_entry_keeps_its_fingerprint_and_an_older_one_has_none(self):
-        written = {"m.yaml": {"files": ["a.pdf"], "exams": ["mst1"], "subjects": [], "pictures": "0123abcd"},
+        written = {"m.yaml": {"files": ["a.pdf"], "exams": ["mst1"], "subjects": [], "pictures": "0123abcd", "pdfs": {"a.pdf": ["12:34", "ab"]}},
                    "old.yaml": {"files": ["b.pdf"], "exams": [], "subjects": []}}
         self.assertEqual(decisions.from_dict({"written": written}).written, written)
+
+    def test_a_write_that_stops_midway_is_never_taken_for_a_finished_one(self):
+        """The first PDF is drawn again, the second cannot be (open in a PDF viewer on Windows, say). Once the
+        change is undone the decisions match the last whole Write again, but the first PDF holds the change."""
+        self.sem1_manifest()
+        desk = self.desk()
+        sources, _ = list_sources(self.src)
+        self.write(desk)
+        desk.pages["tests.pdf#1"].rotation = 180
+        real, calls = intake.save_pdf, []
+
+        def save_pdf(images, out):
+            real(images, out)
+            calls.append(out)
+            if len(calls) == 2:
+                raise PermissionError("the PDF is open in another program")
+
+        with mock.patch.object(intake, "save_pdf", save_pdf), self.assertRaises(PermissionError):
+            self.write(desk)
+        self.assertEqual(list(self.sem1.glob("*.tmp.pdf")), [])  # nothing half-written is left
+        desk.pages["tests.pdf#1"].rotation = 0
+        sem1 = "data/raw/test-college/bca/sem1/manifest.yaml"
+        self.assertEqual(export.freshness(self.src, desk, sources), {"fresh": False, "stale": {sem1: OTHER_PDF.format("bca-sem1_2024-25_mst1.pdf")}})
+        self.write(desk)
+        self.assertEqual(export.freshness(self.src, desk, sources), {"fresh": True, "stale": {}})
+
+    def test_two_folders_writing_one_manifest_leave_each_other_alone(self):
+        """Two folders (two days of uploads, say), each with a held-back page and no-year papers for one
+        semester: writing either never makes the other out of date, and no exam id moves."""
+        self.sem1_manifest()
+        other = self.src.parent / "Second folder"
+        make_pdf(other / "more.pdf", 3)
+        use = {"status": "use", "course": "bca", "semester": 1, "subject": "maths", "session": "undated"}
+
+        def desk_for(src):
+            return decisions.from_dict({"pages": {
+                f"{src}#1": {"parts": [{**use, "kind": "end"}]},
+                f"{src}#2": {"parts": [{**use, "kind": "mst1"}]},
+                f"{src}#3": {"parts": [{"status": "held", "reason": "no subject", "course": "bca", "semester": 1, "note": "two\nlines"}]}}})
+
+        desks = [(self.src, desk_for("tests.pdf"), list_sources(self.src)[0]), (other, desk_for("more.pdf"), list_sources(other)[0])]
+        rounds = []
+        for folder, desk, sources in desks * 3:
+            plan, results = export.write(folder, desk, sources)
+            self.assertEqual(plan.errors, [])
+            self.assertTrue(results[0]["ok"], results[0]["check"])
+            for f, d, s in desks:
+                if d.written:
+                    self.assertEqual(export.freshness(f, d, s), {"fresh": True, "stale": {}}, f.name)
+            rounds.append(yaml.safe_load((self.sem1 / "manifest.yaml").read_text(encoding="utf-8")))
+        ids = [e["id"] for e in rounds[1]["exams"]]
+        self.assertEqual(ids, ["mst1-undated", "end-undated", "mst1-undated-2", "end-undated-2"])
+        self.assertTrue(all([e["id"] for e in m["exams"]] == ids for m in rounds[1:]))  # the same after every Write
+        text = (self.sem1 / "manifest.yaml").read_text(encoding="utf-8")
+        self.assertIn('Held back by the intake desk from "Senior folder"', text)
+        self.assertIn('Held back by the intake desk from "Second folder"', text)
+        self.assertIn('"tests.pdf" page 3: no subject. two lines', text)  # a note of two lines stays one comment line
 
     def test_a_pdf_the_desk_did_not_make_is_never_touched(self):
         self.sem1.mkdir(parents=True)

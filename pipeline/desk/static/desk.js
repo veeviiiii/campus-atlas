@@ -37,6 +37,8 @@ const S = {
   written: [], // the manifests the desk wrote for this folder
   writtenFresh: false, // they and their PDFs are what a Write would leave now (the server checks on opening and after a Write)
   stale: {}, // manifest -> why it is not, as the server last checked; null after a change since (not known)
+  changes: 0, // changes made on this page, so an answer about decisions changed since it was asked is not taken
+  oldDesk: false, // the desk answering was started before this page's code, so it cannot tell whether the files are up to date
   keysOpen: false,
   browseFrom: "",
   toastTimer: null,
@@ -166,6 +168,7 @@ function ensureManifest(c, sem) {
 
 function changed() {
   S.dirty = true;
+  S.changes++;
   S.writtenFresh = false;
   S.stale = null; // which manifests the change touched is known again only when the server checks (on opening, after a Write)
   $("#saved").textContent = "Saving…";
@@ -1264,7 +1267,8 @@ function updateSteps() {
   else if (waiting) next = ["check", `${waiting} page${s(waiting)} suggested: check each against its picture, then accept (A) or fix it.`, take];
   else if (todo && canRead && unread && !r.total) next = ["read", `${todo} to sort. Let the model read the pages first, or start yourself.`, ["Read pages", "read"]];
   else if (todo) next = ["check", `${todo} left to decide: use, skip or held back.`, ["Next page to do", "todo"]];
-  else if (!S.writtenFresh && S.written.length) next = ["write", "The manifests on disk are not what your decisions say now, and the pipeline reads them as they are: write again before you run it.", ["Write…", "write"]];
+  else if (S.oldDesk) next = ["write", "This desk was started before an update, so it cannot tell whether the files on disk are up to date: close it (top right) and start it again.", null];
+  else if (!S.writtenFresh && S.written.length) next = ["write", (S.stale === null ? "You changed something since the last Write, so the files on disk may be out of date" : "Some manifests or PDFs on disk are not what a Write would leave now (step 5 says why)") + ". The pipeline reads them as they are: write again before you run it.", ["Write…", "write"]];
   else if (!S.writtenFresh) next = ["write", "Every page is decided. Write the PDFs and manifests: you see what will be written first.", ["Write…", "write"]];
   else if (running) next = ["run", "The pipeline is running.", ["Show it", "run"]];
   else if (failed && runs.length > 1) next = ["run", `${failed} of the ${runs.length} runs did not finish: their logs are in step 5.`, ["Show it", "run"]];
@@ -1277,7 +1281,7 @@ function updateSteps() {
   const pages = S.info.sources.reduce((n, x) => n + x.pages, 0);
   $("#sub-open").textContent = `${S.info.sources.length} file${s(S.info.sources.length)} · ${pages} page${s(pages)}`;
   $("#progress").textContent = `${total - todo} of ${total} decided`;
-  $("#sub-write").textContent = S.writtenFresh ? `${S.written.length} manifest${s(S.written.length)} written` : S.written.length ? "changed: write again" : "not yet";
+  $("#sub-write").textContent = S.writtenFresh ? `${S.written.length} manifest${s(S.written.length)} written` : !S.written.length ? "not yet" : S.stale === null ? "changed: write again" : "out of date: write again";
   $("#sub-run").textContent = running ? "running…" : runs.length ? (ran ? "finished" : runs.length > 1 && run.code === 0 ? `${failed} of ${runs.length} did not finish` : run.stopped ? "stopped" : "stopped with an error") : "not yet";
   $("#next-text").textContent = next[1];
   const go = $("#next-go");
@@ -1510,11 +1514,19 @@ async function attachRun() {
 const sheetBody = () => $("#sheet-body");
 $("#sheet-close").addEventListener("click", () => $("#sheet").close());
 
-/** What the server says about the manifests the desk wrote: which, and whether they are what a Write would leave now. */
-function setWritten(r) {
+/** What the server says about the manifests the desk wrote: which, and whether they are what a Write would leave now.
+ *  `asked`: S.changes when the question went out; after a change since, the answer is about older decisions. */
+function setWritten(r, asked = S.changes) {
   S.written = r.written;
-  S.writtenFresh = r.written_fresh;
-  S.stale = r.stale;
+  if (r.written_fresh === undefined) { // a desk started before this page's code: it cannot tell
+    S.writtenFresh = false;
+    S.stale = null;
+    S.oldDesk = true;
+    toast("This desk was started before an update, so it cannot tell whether the files on disk are up to date. Close the desk (top right), then start it again.", true, true);
+  } else if (asked === S.changes) {
+    S.writtenFresh = r.written_fresh;
+    S.stale = r.stale;
+  }
 }
 
 $("#btn-write").addEventListener("click", async () => {
@@ -1569,10 +1581,11 @@ $("#sheet").addEventListener("click", async (e) => {
     e.target.disabled = true;
     sheetBody().insertAdjacentHTML("beforeend", `<p class="muted" id="writing">Writing… every page is rendered at full size, so a big folder takes a minute.</p>`);
     try {
+      const asked = S.changes;
       const r = await api("POST", "/api/write");
       if (!r.results.length) return showPlan(r.plan, true);
       showResults(r);
-      setWritten(r);
+      setWritten(r, asked); // a change made while it wrote is not in the files: Write stays to do
       updateSteps();
       // Subjects and exams now live in the manifests: reload them.
       S.manifests = {};
@@ -1672,8 +1685,13 @@ function showRunSheet() {
   if (!$("#sheet").open) $("#sheet").showModal();
   $("#sheet-title").textContent = "Run the pipeline";
   const old = !S.writtenFresh; // the pipeline would run on manifests and PDFs that are not what the decisions say now
+  const elsewhere = S.stale ? Object.entries(S.stale).filter(([m]) => !S.written.includes(m)) : []; // a semester not written yet
+  const why = S.oldDesk ? "This desk was started before an update, so it cannot tell whether the files on disk are up to date: close it (top right) and start it again."
+    : S.stale === null ? "You changed something since the last Write, so the files on disk may be out of date."
+    : Object.keys(S.stale).length ? `Some manifests or PDFs on disk are not what a Write would leave now${elsewhere.length ? ` (also ${elsewhere.map(([m, w]) => `<code>${esc(m)}</code>: ${esc(w)}`).join("; ")})` : ""}.`
+    : "Your decisions have something to fix before they can be written (Write… lists it).";
   sheetBody().innerHTML = S.written.length
-    ? `${old ? `<div class="row stale"><p class="warn grow">The manifests and PDFs on disk are not what your decisions say now (something changed since the last Write). The pipeline reads them as they are on disk, so write again first.</p><button type="button" class="primary" data-write-again>Write again…</button></div>` : ""}
+    ? `${old ? `<div class="row stale"><p class="warn grow">${why} The pipeline reads the manifests and PDFs as they are on disk, so write again first.</p><button type="button" class="primary" data-write-again>Write again…</button></div>` : ""}
       <p class="muted">The pipeline reads the PDFs of a manifest and builds the pack the site shows. It calls the model with the API key in <code>.env</code>: about 4 calls per page; answers already received are cached in <code>data/work/cache</code>, so running again is cheap. Runs go one at a time: Run pressed during a run waits its turn, so several semesters can be left to run one after another.</p>
       ${S.written.map((m) => {
         const why = S.stale ? S.stale[m] : "", behind = S.stale ? !!why : old; // as the server last checked; after a change since, any of them may be

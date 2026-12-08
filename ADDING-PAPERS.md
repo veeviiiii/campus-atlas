@@ -230,13 +230,22 @@ subject, a date outside its session, a subject the manifest already has in that 
 - runs `intake check` on every manifest it touched and shows the result.
 
 Writing again after a change replaces only what the desk wrote before. Edit pages in the desk, not
-the desk's own lines in the manifest (the next write would put them back).
+the desk's own lines in the manifest (the next write would put them back). Two folders (two days
+of uploads, say) can write the same semester: each keeps its own lines, its "Held back" note and
+its no-year exam ids, whichever writes last.
 
 The pipeline reads the manifests and PDFs on disk, never the desk's decisions. So step 4 of the bar
-shows a tick only while they are what a Write would leave now. After any change since the last
-Write (a page decided again, a section set, a black-out moved, `desk-decisions.json` edited with the
-desk closed), it says **changed: write again**, and **Run the pipeline** says so too until you write.
-A folder last written by a desk older than this check asks for one more Write, once.
+shows a tick only while they are what a Write would leave now. It asks for another Write (**changed:
+write again** or **out of date: write again**, and a warning under **Run the pipeline** with the
+reason beside each manifest) after:
+
+- a change on the desk, or with the desk closed (`desk-decisions.json` edited, say);
+- a manifest edited by hand, or a PDF the desk wrote deleted or replaced (a copy of the same PDF
+  from a backup is fine);
+- a Write that stopped midway (a PDF open in a viewer, say).
+
+A folder last written by a desk older than this check asks for one more Write, once. A desk started
+before an update says so: close it (top right) and start it again.
 
 **Run the pipeline** (after writing, or step 5 of the bar, on a manifest the desk wrote) runs step 7,
 shows its log as it goes and, at the end, the run report's **Unsure** list. Carry on from step 8.
