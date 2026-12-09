@@ -62,7 +62,7 @@ class Desk:
     pages: dict[str, Page] = field(default_factory=dict)  # "<source>#<page>" -> Page
     subjects: dict[str, list[dict]] = field(default_factory=dict)  # "<course>/<sem>" -> new subjects [{id, name, aliases}]
     exam_dates: dict[str, str] = field(default_factory=dict)  # exam_key() -> "2024-12" or "2024"; none: no date printed
-    written: dict[str, dict] = field(default_factory=dict)  # manifest path in the repo -> {files, exams, subjects, held, pictures, pdfs, unfinished}
+    written: dict[str, dict] = field(default_factory=dict)  # manifest path in the repo -> {files, exams, subjects, held, pictures, pdfs} (+ claimed, held_any, unfinished)
     reads: dict[str, dict] = field(default_factory=dict)  # "<source>#<page>" -> the model's reading (reader.py)
     judged: dict[str, dict] = field(default_factory=dict)  # {"names": {"<course>/<sem>": {name key: answer}}, "subjects": {"<key>:<part>": answer}}
 
@@ -126,8 +126,10 @@ def _page(d: dict, where: str) -> Page:
 def _written(v: dict) -> dict:
     """What the desk wrote into one manifest: its files, exams and subjects; `held`, the lines of its
     "Held back" note there (export.set_held); `pictures`, a fingerprint of what it drew into those PDFs
-    (export.pictures); `pdfs`, how to know each PDF again (export.pdf_mark); `unfinished` while a Write
-    of that manifest has not ended (export.write). A desk older than export.freshness noted none of these."""
+    (export.pictures); `pdfs`, how to know each PDF again (export.pdf_mark). While a Write of that
+    manifest has not ended (export.write): `unfinished`, `claimed` (PDF names it meant to use and may not
+    have written) and `held_any` (every text its note may have on disk). A desk older than
+    export.freshness noted none of these."""
     out = {n: list(v.get(n, [])) for n in ("files", "exams", "subjects")}
     if isinstance(v.get("held"), list):
         out["held"] = [str(x) for x in v["held"]]
@@ -135,6 +137,10 @@ def _written(v: dict) -> dict:
         out["pictures"] = str(v["pictures"])
     if isinstance(v.get("pdfs"), dict):
         out["pdfs"] = {str(name): [str(x) for x in mark] for name, mark in v["pdfs"].items()}
+    if isinstance(v.get("claimed"), list):
+        out["claimed"] = [str(x) for x in v["claimed"]]
+    if isinstance(v.get("held_any"), list):
+        out["held_any"] = [None if c is None else [str(x) for x in c] for c in v["held_any"]]
     if v.get("unfinished"):
         out["unfinished"] = True
     return out

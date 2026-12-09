@@ -233,8 +233,10 @@ Writing again after a change replaces only what the desk wrote before. Edit page
 the desk's own lines in the manifest (the next write would put them back). Two folders (two days
 of uploads, say) can write the same semester, even folders with the same name: each keeps its own
 lines, its "Held back" note, its exam ids and its PDF names, whichever writes last. An exam or
-subject one folder added that the other folder's papers now use stays as it is: changing the first
-folder's pages never moves, re-dates or removes it.
+subject one folder added that the other folder's papers now use stays as it is while they use it:
+changing the first folder's pages never moves, re-dates or removes it. Once no other paper uses it,
+the first folder asks for one more Write, which updates it or removes it if it has no paper left.
+A paper filed by hand in a desk's exam keeps that exam too.
 
 The pipeline reads the manifests and PDFs on disk, never the desk's decisions. So step 4 of the bar
 shows a tick only while they are what a Write would leave now. The desk checks when a folder opens,

@@ -39,6 +39,7 @@ const S = {
   stale: {}, // manifest -> why it is not, as the server last checked; null after a change since (not known)
   blocked: "", // why the decisions cannot be written now (problems to fix), as the server last checked
   checking: null, // the server asked again whether the files are up to date (when the Run sheet opens)
+  saving: null, // the save on its way to the server, if one is
   changes: 0, // changes made on this page, so an answer about decisions changed since it was asked is not taken
   oldDesk: false, // the desk answering was started before this page's code, so it cannot tell whether the files are up to date
   keysOpen: false,
@@ -179,20 +180,36 @@ function changed() {
   refresh();
 }
 
-async function save() {
+/** Send the decisions to the server. Ends once every change made so far is saved (or failed to save:
+ *  S.dirty again), including a save the timer started before. */
+function save() {
   clearTimeout(S.saveTimer);
-  if (!S.dirty) return;
+  if (!S.dirty) return S.saving || Promise.resolve();
   S.dirty = false;
-  try {
-    const r = await api("PUT", "/api/state", S.state);
-    $("#saved").textContent = `Saved ${r.saved}`;
-    $("#saved").className = "mono";
-    if (Object.keys(S.sugs).length && !S.readTimer) fetchRead(); // a decided page can change what the next page is suggested
-  } catch (e) {
-    S.dirty = true;
-    $("#saved").textContent = `Not saved: ${e.message}`;
-    $("#saved").className = "mono error";
-  }
+  const before = S.saving;
+  const p = (async () => {
+    if (before) await before; // one save at a time, in order
+    try {
+      const r = await api("PUT", "/api/state", S.state);
+      $("#saved").textContent = `Saved ${r.saved}`;
+      $("#saved").className = "mono";
+      if (Object.keys(S.sugs).length && !S.readTimer) fetchRead(); // a decided page can change what the next page is suggested
+    } catch (e) {
+      S.dirty = true;
+      $("#saved").textContent = `Not saved: ${e.message}`;
+      $("#saved").className = "mono error";
+    } finally {
+      if (S.saving === p) S.saving = null;
+    }
+  })();
+  S.saving = p;
+  return p;
+}
+
+/** S.changes as a question about the saved decisions goes out to the server; -1 while a change is not saved
+ *  yet, as the answer is then about older decisions. */
+function askedNow() {
+  return S.dirty || S.saving ? -1 : S.changes;
 }
 
 window.addEventListener("beforeunload", (e) => {
@@ -1484,7 +1501,7 @@ function load(info) {
   S.filter = "all";
   clearTimeout(S.saveTimer);
   S.dirty = false; // the page now shows the decisions as the server has them
-  setWritten(info);
+  setWritten(info, S.changes);
   if (S.run && S.run.last && S.run.last.done) S.run = null;
   show("desk");
   showReadProgress();
@@ -1521,8 +1538,8 @@ const sheetBody = () => $("#sheet-body");
 $("#sheet-close").addEventListener("click", () => $("#sheet").close());
 
 /** What the server says about the manifests the desk wrote: which, and whether they are what a Write would leave now.
- *  `asked`: S.changes when the question went out; after a change since, the answer is about older decisions. */
-function setWritten(r, asked = S.changes) {
+ *  `asked`: askedNow() when the question went out; after a change since, the answer is about older decisions. */
+function setWritten(r, asked = askedNow()) {
   S.written = r.written;
   S.oldDesk = r.written_fresh === undefined; // a desk started before this page's code: it cannot tell
   if (S.oldDesk) {
@@ -1606,7 +1623,12 @@ $("#sheet").addEventListener("click", async (e) => {
     e.target.disabled = true;
     sheetBody().insertAdjacentHTML("beforeend", `<p class="muted" id="writing">Writing… every page is rendered at full size, so a big folder takes a minute.</p>`);
     try {
-      const asked = S.changes;
+      await save(); // a change made since the plan was shown is written too
+      if (S.dirty) {
+        $("#writing").outerHTML = `<p class="error">Your latest change is not saved, so a Write would leave it out (${esc($("#saved").textContent)}). Undo or fix that change, then Write again.</p>`;
+        return;
+      }
+      const asked = askedNow();
       const r = await api("POST", "/api/write");
       if (!r.results.length) return showPlan(r.plan, true);
       showResults(r);
@@ -1639,8 +1661,9 @@ function showResults(r) {
 async function startRun(manifest) {
   if (S.checking) await S.checking; // the Run sheet asked the server again when it opened
   const busy = S.run && !(S.run.last && S.run.last.done);
-  const behind = S.writtenFresh ? "" : S.stale ? S.stale[manifest] || "" : "you changed something since the last Write"; // as the server last said
-  if (!(await ask(busy ? "Run it after the current run?" : "Run the pipeline?", `On ${manifest}.${behind ? ` Its files on disk ${S.stale ? "are" : "may be"} out of date: ${behind}. The pipeline reads them as they are, so write again first unless you mean to.` : ""} It calls the model with the API key in .env: about 4 calls per page. Answers already received are cached, so only new pages cost calls.${busy ? " It waits until the runs before it have ended; Stop drops it." : ""}`, busy ? "Add to the queue" : "Run it"))) return;
+  const behind = S.oldDesk || S.writtenFresh ? "" : S.stale ? S.stale[manifest] || "" : "you changed something since the last Write"; // as the server last said
+  const why = S.oldDesk ? ` ${whyNotWritten()}` : behind ? ` Its files on disk ${S.stale ? "are" : "may be"} out of date: ${behind}. The pipeline reads them as they are, so write again first unless you mean to.` : "";
+  if (!(await ask(busy ? "Run it after the current run?" : "Run the pipeline?", `On ${manifest}.${why} It calls the model with the API key in .env: about 4 calls per page. Answers already received are cached, so only new pages cost calls.${busy ? " It waits until the runs before it have ended; Stop drops it." : ""}`, busy ? "Add to the queue" : "Run it"))) return;
   let r;
   try {
     r = await api("POST", "/api/run", { manifest });
@@ -1713,12 +1736,18 @@ function showRunSheet() {
   $("#sheet-title").textContent = "Run the pipeline";
   drawRunSheet();
   // A manifest or PDF may have changed on disk since the server last checked: ask again, and draw the sheet again if that changes it.
-  const asked = S.changes, seen = runSheetKey();
-  S.checking = api("GET", "/api/written").then((r) => {
+  // A change not saved yet is saved first; one that cannot be saved leaves Write to do (the step bar says why).
+  const seen = runSheetKey();
+  const p = (async () => {
+    await save();
+    const asked = askedNow();
+    if (asked < 0) return;
+    const r = await api("GET", "/api/written");
     setWritten(r, asked);
     updateSteps();
     if ($("#sheet").open && $("#sheet-title").textContent === "Run the pipeline" && runSheetKey() !== seen) drawRunSheet();
-  }).catch(() => {}).finally(() => { S.checking = null; }); // a desk started before this check has said so already
+  })().catch(() => {}).finally(() => { if (S.checking === p) S.checking = null; }); // a desk started before this check has said so already
+  S.checking = p;
 }
 
 function runSheetKey() {
