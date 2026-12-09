@@ -1037,8 +1037,23 @@ class Server(Write):
         self.serving.start()
         self.addCleanup(self.httpd.server_close)
         self.addCleanup(self.httpd.shutdown)
+        self.addCleanup(self.settle)
         self.conn = lambda: http.client.HTTPConnection("127.0.0.1", port, timeout=10)
         self.host = f"127.0.0.1:{port}"
+
+    def settle(self):
+        """Reading pages, asking the model and the background pictures save into the temporary folders, so they
+        end before those are removed (a read a test leaves running would race the clean-up). A thread's default
+        name ends with its target's name; the reader starts the questions to the model before its last thread ends."""
+        import threading
+        import time
+
+        mine = ("(_work)", "(judge_all)", "(background)")
+        for _ in range(1000):
+            if not any(t.is_alive() and t.name.endswith(mine) for t in threading.enumerate()):
+                return
+            time.sleep(0.02)
+        self.fail("the desk's background work did not end")
 
     def wait(self, done):
         import time
