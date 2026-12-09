@@ -346,8 +346,8 @@ class App:
                 fresh = export.freshness(self.folder, self.desk, self.sources, self.only)
             except Exception as e:  # a manifest that no longer reads, say: opening the folder still works, and Write shows what is wrong
                 print(f"Could not compare the manifests with the decisions: {e}", flush=True)
-                fresh = {"fresh": False, "stale": {}}
-            return {"written": sorted(self.desk.written), "written_fresh": fresh["fresh"], "stale": fresh["stale"]}
+                fresh = {"fresh": False, "stale": {}, "blocked": f"The desk could not compare the manifests with your decisions ({e})."}
+            return {"written": sorted(self.desk.written), "written_fresh": fresh["fresh"], "stale": fresh["stale"], "blocked": fresh["blocked"]}
 
     def save_state(self, d: dict) -> None:
         with self.lock:
@@ -725,6 +725,8 @@ def make_handler(app: App, port: int):
                 raise ValueError("open a folder first")
             if m == ("GET", "/api/folder"):
                 return self.json(app.folder_info())
+            if m == ("GET", "/api/written"):  # asked again before a run: a file may have changed on disk since
+                return self.json(app.written_info())
             if m == ("GET", "/api/manifest"):
                 return self.json(app.manifest_info(q["course"], int(q["sem"])))
             if m == ("GET", "/api/image"):

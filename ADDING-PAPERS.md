@@ -231,18 +231,26 @@ subject, a date outside its session, a subject the manifest already has in that 
 
 Writing again after a change replaces only what the desk wrote before. Edit pages in the desk, not
 the desk's own lines in the manifest (the next write would put them back). Two folders (two days
-of uploads, say) can write the same semester: each keeps its own lines, its "Held back" note and
-its no-year exam ids, whichever writes last.
+of uploads, say) can write the same semester, even folders with the same name: each keeps its own
+lines, its "Held back" note, its exam ids and its PDF names, whichever writes last. An exam or
+subject one folder added that the other folder's papers now use stays as it is: changing the first
+folder's pages never moves, re-dates or removes it.
 
 The pipeline reads the manifests and PDFs on disk, never the desk's decisions. So step 4 of the bar
-shows a tick only while they are what a Write would leave now. It asks for another Write (**changed:
-write again** or **out of date: write again**, and a warning under **Run the pipeline** with the
-reason beside each manifest) after:
+shows a tick only while they are what a Write would leave now. The desk checks when a folder opens,
+after a Write, and again when step 5 (**Run**) opens. It asks for another Write (**changed: write
+again** or **out of date: write again**, and a warning under **Run the pipeline** with the reason
+beside each manifest) after:
 
 - a change on the desk, or with the desk closed (`desk-decisions.json` edited, say);
 - a manifest edited by hand, or a PDF the desk wrote deleted or replaced (a copy of the same PDF
   from a backup is fine);
-- a Write that stopped midway (a PDF open in a viewer, say).
+- a Write that stopped midway (a PDF open in a viewer, or `desk-decisions.json` that could not be
+  saved, say); the next Write replaces what it left, never adding a paper twice.
+
+A change the desk could not save (the bar says **Not saved** and why) is never written: Write says
+so until it is undone or fixed. When only problems in the decisions are left (**fix, then write
+again**), Write lists them.
 
 A folder last written by a desk older than this check asks for one more Write, once. A desk started
 before an update says so: close it (top right) and start it again.
