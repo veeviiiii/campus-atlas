@@ -62,7 +62,7 @@ class Desk:
     pages: dict[str, Page] = field(default_factory=dict)  # "<source>#<page>" -> Page
     subjects: dict[str, list[dict]] = field(default_factory=dict)  # "<course>/<sem>" -> new subjects [{id, name, aliases}]
     exam_dates: dict[str, str] = field(default_factory=dict)  # exam_key() -> "2024-12" or "2024"; none: no date printed
-    written: dict[str, dict] = field(default_factory=dict)  # manifest path in the repo -> {files, exams, subjects, held, pictures, pdfs} (+ claimed..., held_any, unfinished)
+    written: dict[str, dict] = field(default_factory=dict)  # manifest path in the repo -> {files, exams, subjects, held, pictures, pdfs, note} (+ claimed..., held_any, unfinished)
     reads: dict[str, dict] = field(default_factory=dict)  # "<source>#<page>" -> the model's reading (reader.py)
     judged: dict[str, dict] = field(default_factory=dict)  # {"names": {"<course>/<sem>": {name key: answer}}, "subjects": {"<key>:<part>": answer}}
 
@@ -125,12 +125,12 @@ def _page(d: dict, where: str) -> Page:
 
 def _written(v: dict) -> dict:
     """What the desk wrote into one manifest: its files, exams and subjects; `held`, the lines of its
-    "Held back" note there (export.set_held); `pictures`, a fingerprint of what it drew into those PDFs
-    (export.pictures); `pdfs`, how to know each PDF again (export.pdf_mark). While a Write of that
-    manifest has not ended (export.write): `unfinished`; `claimed`, `claimed_exams`, `claimed_subjects`
-    (PDF names, exam and subject ids it may not have written, or a PDF it was removing); `held_any`
-    (every text its note may have on disk). A desk older than
-    export.freshness noted none of these."""
+    "Held back" note there (export.set_held) and `note`, its id there (export.held_marker); `pictures`, a
+    fingerprint of what it drew into those PDFs (export.pictures); `pdfs`, how to know each PDF again
+    (export.pdf_mark). While a Write of that manifest has not ended (export.write): `unfinished`;
+    `claimed`, `claimed_exams`, `claimed_subjects` (PDF names, exam and subject ids it may not have
+    written, or ones it was removing); `held_any` (every text its note may have on disk while it may still
+    be one with no id). A desk older than export.freshness noted none of these."""
     out = {n: list(v.get(n, [])) for n in ("files", "exams", "subjects")}
     if isinstance(v.get("held"), list):
         out["held"] = [str(x) for x in v["held"]]
@@ -143,6 +143,8 @@ def _written(v: dict) -> dict:
             out[n] = [str(x) for x in v[n]]
     if isinstance(v.get("held_any"), list):
         out["held_any"] = [None if c is None else [str(x) for x in c] for c in v["held_any"]]
+    if v.get("note"):
+        out["note"] = str(v["note"])
     if v.get("unfinished"):
         out["unfinished"] = True
     return out

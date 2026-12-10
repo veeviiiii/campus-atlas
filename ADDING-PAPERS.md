@@ -232,7 +232,8 @@ subject, a date outside its session, a subject the manifest already has in that 
 Writing again after a change replaces only what the desk wrote before. Edit pages in the desk, not
 the desk's own lines in the manifest (the next write would put them back). Two folders (two days
 of uploads, say) can write the same semester, even folders with the same name: each keeps its own
-lines, its "Held back" note, its exam ids and its PDF names, whichever writes last. An exam or
+lines, its "Held back" note (known by the id after "note" in its first line), its exam ids and its
+PDF names, whichever writes last. An exam or
 subject one folder added that the other folder's papers now use stays as it is while they use it:
 changing the first folder's pages never moves, re-dates or removes it. Once no other paper uses it,
 the first folder asks for one more Write, which updates it or removes it if it has no paper left.

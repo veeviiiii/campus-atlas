@@ -22,15 +22,15 @@ subjects and files, and its "Held back" lines in the header comment. Writing aga
 place; an existing exam id is never renamed or moved, and the desk's own exams keep the ids it gave
 them while their session and kind are still wanted, whatever another desk (folder) wrote since. An exam
 or subject the desk added that a file it did not write uses now is left as it is while that file uses it
-(never moved, re-dated or removed); the desk takes it back once none does. Two desks with one name keep
-their "Held back" notes apart by the lines each wrote. A PDF name already used by a file the desk did not
+(never moved, re-dated or removed); the desk takes it back once none does. Each desk's "Held back" note
+carries an id the desk keeps, so two desks with one name keep their notes apart. A PDF name already used by a file the desk did not
 write gets _2, _3 (the desk never adds pages to a PDF it did not make).
 
 The pipeline reads the manifests and PDFs on disk, never the decisions. So the desk shows Write as done
 only while those are what a Write would leave now (freshness): a change made since, on the desk or
 not, needs another Write first. A Write that stops midway leaves both what the desk wrote before and
 what it was writing counted as its own, so the next Write replaces them in place. What it had only
-planned (a PDF name, exam or subject not on disk yet, or a PDF it was removing) is its own once the
+planned (a PDF name, exam or subject not on disk yet, or one it was removing) is its own once the
 manifest shows its paper there, and another desk's once that desk's paper is there instead.
 """
 
@@ -41,6 +41,7 @@ import itertools
 import json
 import os
 import re
+import secrets
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
@@ -249,8 +250,11 @@ def drop_placeholders(lines: list[str]) -> None:
                     del lines[span[0]:span[1]]
 
 
-def held_marker(desk_name: str) -> str:
-    return f'# Held back by the intake desk from "{desk_name}" (not listed below until the missing detail is known):'
+def held_marker(desk_name: str, note: str = "") -> str:
+    """The first line of a desk's "Held back" note. note: the id the desk keeps for it (`written`), which
+    tells it from the note of another folder with the same name; a note from before notes had one has none."""
+    known = f"; note {note}" if note else ""
+    return f'# Held back by the intake desk from "{desk_name}" (not listed below until the missing detail is known{known}):'
 
 
 def held_lines(held: list[str]) -> list[str]:
@@ -259,40 +263,44 @@ def held_lines(held: list[str]) -> list[str]:
 
 
 def held_mine(before: dict) -> list:
-    """The lines this desk's "Held back" note may have in the manifest now (`written`, held_lines): what its
-    last Write left or, after a Write that stopped, any it may have left. None stands for a record from a
-    desk older than this one, whose note is the first with its name."""
+    """While this desk's "Held back" note may still be one with no id (held_marker), the lines it may have
+    in the manifest now (`written`, held_lines): what its last Write left or, after a Write that stopped,
+    any it may have left. None stands for a record from a desk older than this one, whose note is the
+    first with its name. None at all once a whole Write has given the note its id."""
     if "held_any" in before:
         return list(before["held_any"])
+    if before.get("note"):
+        return []
     if "held" in before:
         return [before["held"]]
     return [None]
 
 
-def set_held(lines: list[str], desk_name: str, held: list[str], mine: list = (None,)) -> None:
+def set_held(lines: list[str], desk_name: str, held: list[str], mine: list = (None,), note: str = "") -> None:
     """This desk's "Held back" lines in the header comment: replaced where they are, added at the end of
     the header comment when there are none yet, removed when nothing is held back. Writing again with the
-    same pages so gives the same text, whatever other desks added since. mine (held_mine): the lines its
-    note may have now, which tell it from another desk's note of the same name (two folders both called
-    "papers", say). A note no longer as the desk wrote it (edited by hand) is left as it is: it could be the
-    other desk's, so the desk adds its own again."""
-    marker = held_marker(desk_name)
+    same pages so gives the same text, whatever other desks added since. The desk knows its note by its id
+    (note, held_marker), which tells it from another desk's note of the same name (two folders both called
+    "papers", say), and a note from before notes had an id by the lines it may have now (mine, held_mine).
+    Such a note no longer as the desk wrote it (edited by hand) is left as it is: it could be the other
+    desk's, so the desk adds its own again."""
+    marker, legacy = held_marker(desk_name, note), held_marker(desk_name)
     block = [marker] + [f"#   - {x}" for x in held_lines(held)]
-    blocks = []
+    blocks = {marker: [], legacy: []}
     for i, line in enumerate(lines):
-        if line == marker:
+        if line in blocks:
             j = i + 1
             while j < len(lines) and lines[j].startswith("#   - "):
                 j += 1
-            blocks.append((i, j))
-    ours = None
+            blocks[line].append((i, j))
+    ours = blocks[marker][0] if note and blocks[marker] else None
     for lines_were in sorted(mine, key=lambda c: c is None):  # its own lines first, then an older desk's rule
-        if lines_were is None:
-            ours = blocks[0] if blocks else None
-        else:
-            ours = next((b for b in blocks if lines[b[0] + 1:b[1]] == [f"#   - {x}" for x in lines_were]), None)
         if ours:
             break
+        if lines_were is None:
+            ours = blocks[legacy][0] if blocks[legacy] else None
+        else:
+            ours = next((b for b in blocks[legacy] if lines[b[0] + 1:b[1]] == [f"#   - {x}" for x in lines_were]), None)
     if ours:
         i, j = ours
         if held:
@@ -310,15 +318,16 @@ def set_held(lines: list[str], desk_name: str, held: list[str], mine: list = (No
         lines[k:k] = (["#"] if k else []) + block + ([] if k else [""])
 
 
-def merge(text: str, *, exams: list[dict], subjects: list[dict], files: list[dict], held: list[str], before: dict, desk_name: str) -> str:
+def merge(text: str, *, exams: list[dict], subjects: list[dict], files: list[dict], held: list[str], before: dict, desk_name: str, note: str = "") -> str:
     """The manifest with the desk's entries in it. exams / subjects / files: only the ones the desk owns
-    (never one the manifest already had); before: what the desk wrote last time ({files, exams, subjects, held})."""
+    (never one the manifest already had); before: what the desk wrote last time ({files, exams, subjects, held});
+    note: the id of its "Held back" note (held_marker)."""
     lines = text.splitlines()
     drop_placeholders(lines)
     _sync(lines, "exams", "id", [(e["id"], lambda ind, e=e: exam_lines(e, ind)) for e in exams], before.get("exams", []))
     _sync(lines, "subjects", "id", [(s["id"], lambda ind, s=s: subject_lines(s, ind)) for s in subjects], before.get("subjects", []))
     _sync(lines, "files", "file", [(f["file"], lambda ind, f=f: file_lines(f, ind)) for f in files], before.get("files", []), gap=True)
-    set_held(lines, desk_name, held, held_mine(before))
+    set_held(lines, desk_name, held, held_mine(before), note)
     return "\n".join(lines) + "\n"
 
 
@@ -343,6 +352,7 @@ class Target:
     remove: list[str] = field(default_factory=list)
     handed: dict = field(default_factory=lambda: {"exams": [], "subjects": []})  # the desk's, used by a paper it did not write: left as they are
     sure: dict = field(default_factory=dict)  # files / exams / subjects -> the desk's for certain (not only planned by a Write that stopped)
+    note: str = ""  # the id of the desk's "Held back" note (held_marker), the same from its first Write on
 
     @property
     def rel(self) -> str:
@@ -463,6 +473,7 @@ def _fill(t: Target, desk: Desk, plan: Plan, desk_name: str) -> None:
     drop_placeholders(lines)
     m = yaml.safe_load("\n".join(lines)) or {}
     folder = t.path.parent
+    t.note = t.before.get("note") or secrets.token_hex(4)
     # What a Write that stopped had only planned (`claimed`: a PDF name, exam or subject it may not have
     # written, or a PDF it was removing) is this desk's once the manifest shows its own paper there, and
     # another desk's once that desk's paper is there instead: a PDF that is not the one this desk wrote,
@@ -637,16 +648,17 @@ def write(folder: Path, desk: Desk, sources: list[Source], log=lambda msg: None,
         # its own, and the record says the Write has not ended: a Write that stops anywhere (a PDF open in a
         # viewer, desk-decisions.json that cannot be saved) is never taken for done, and the next one replaces
         # both in place, never adding a paper a second time. What is not certainly its own yet (a new PDF name,
-        # exam or subject, a PDF it removes) is only `claimed` (see _fill), each PDF known by its mark, and the
-        # note may have its old or its new lines.
+        # exam or subject, or one it removes) is only `claimed` (see _fill), each PDF known by its mark. Its note
+        # is known by its id, and one written before notes had an id by the lines it may have (held_any).
         record = {n: list(dict.fromkeys(t.before[n] + new[n])) for n in new}
-        notes = held_mine(t.before) + [held_lines(t.held)]
+        notes = held_mine(t.before)
         gone = {x: pdf_mark(t.path.parent / x) for x in t.remove if (t.path.parent / x).is_file()}
         record.update(claimed=[x for x in record["files"] if x not in t.sure["files"] or x in t.remove],
-                      claimed_exams=[x for x in record["exams"] if x not in t.sure["exams"]],
-                      claimed_subjects=[x for x in record["subjects"] if x not in t.sure["subjects"]],
-                      pdfs={**(t.before.get("pdfs") or {}), **gone},
-                      held_any=[c for i, c in enumerate(notes) if c not in notes[:i]], unfinished=True)
+                      claimed_exams=[x for x in record["exams"] if x not in t.sure["exams"] or x not in new["exams"]],
+                      claimed_subjects=[x for x in record["subjects"] if x not in t.sure["subjects"] or x not in new["subjects"]],
+                      pdfs={**(t.before.get("pdfs") or {}), **gone}, note=t.note, unfinished=True)
+        if notes:
+            record["held_any"] = [c for i, c in enumerate(notes) if c not in notes[:i]]
         if "held" in t.before:
             record["held"] = t.before["held"]  # what the last whole Write left
         desk.written[t.rel] = record
@@ -678,7 +690,7 @@ def write(folder: Path, desk: Desk, sources: list[Source], log=lambda msg: None,
         for name in t.remove:  # only once the manifest no longer lists it
             log(f"{t.rel}: removing {name} (no page goes there any more)")
             (t.path.parent / name).unlink(missing_ok=True)
-        desk.written[t.rel] = {**new, "held": held_lines(t.held), "pictures": pictures(folder, desk, t), "pdfs": made}
+        desk.written[t.rel] = {**new, "held": held_lines(t.held), "pictures": pictures(folder, desk, t), "pdfs": made, "note": t.note}
         save(folder, desk, only)  # after each manifest, so a crash midway still knows what the desk wrote
     for t in plan.targets:
         ok, printed = check(t.path)
@@ -689,7 +701,7 @@ def write(folder: Path, desk: Desk, sources: list[Source], log=lambda msg: None,
 def manifest_text(t: Target, desk_name: str) -> str:
     """The manifest as Write leaves it, made from the manifest as it is now."""
     files = [{**f, "pages": [{k: v for k, v in p.items() if k != "piece"} for p in f["pages"]]} for f in t.files]
-    return merge(t.text, exams=t.exams, subjects=t.subjects, files=files, held=t.held, before=t.before, desk_name=desk_name)
+    return merge(t.text, exams=t.exams, subjects=t.subjects, files=files, held=t.held, before=t.before, desk_name=desk_name, note=t.note)
 
 
 def pictures(folder: Path, desk: Desk, t: Target) -> str:
