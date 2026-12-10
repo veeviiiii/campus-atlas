@@ -213,8 +213,10 @@ function askedNow() {
 }
 
 window.addEventListener("beforeunload", (e) => {
-  if (!S.dirty) return;
-  fetch("/api/state", { method: "PUT", keepalive: true, headers: { "Content-Type": "application/json" }, body: JSON.stringify(S.state) });
+  if (!S.dirty && !S.saving) return;
+  // The browser asks before leaving. The latest decisions go out as the page closes only while no earlier
+  // save is on its way: one waiting at the server could arrive after them and put back the older ones.
+  if (!S.saving) fetch("/api/state", { method: "PUT", keepalive: true, headers: { "Content-Type": "application/json" }, body: JSON.stringify(S.state) });
   e.preventDefault();
 });
 

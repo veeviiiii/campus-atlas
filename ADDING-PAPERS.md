@@ -248,7 +248,8 @@ beside each manifest) after:
 - a manifest edited by hand, or a PDF the desk wrote deleted or replaced (a copy of the same PDF
   from a backup is fine);
 - a Write that stopped midway (a PDF open in a viewer, or `desk-decisions.json` that could not be
-  saved, say); the next Write replaces what it left, never adding a paper twice.
+  saved, say); the next Write replaces what it left, never adding a paper twice or touching what
+  another folder wrote in the meantime.
 
 A change the desk could not save (the bar says **Not saved** and why) is never written: Write says
 so until it is undone or fixed. When only problems in the decisions are left (**fix, then write

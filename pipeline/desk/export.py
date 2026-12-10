@@ -29,8 +29,9 @@ write gets _2, _3 (the desk never adds pages to a PDF it did not make).
 The pipeline reads the manifests and PDFs on disk, never the decisions. So the desk shows Write as done
 only while those are what a Write would leave now (freshness): a change made since, on the desk or
 not, needs another Write first. A Write that stops midway leaves both what the desk wrote before and
-what it was writing counted as its own, so the next Write replaces them in place; a PDF name it had not
-written yet is another desk's once that desk's paper is listed under it.
+what it was writing counted as its own, so the next Write replaces them in place. What it had only
+planned (a PDF name, exam or subject not on disk yet, or a PDF it was removing) is its own once the
+manifest shows its paper there, and another desk's once that desk's paper is there instead.
 """
 
 import contextlib
@@ -268,13 +269,13 @@ def held_mine(before: dict) -> list:
     return [None]
 
 
-def set_held(lines: list[str], desk_name: str, held: list[str], mine: list = (None,), had_note: bool = False) -> None:
+def set_held(lines: list[str], desk_name: str, held: list[str], mine: list = (None,)) -> None:
     """This desk's "Held back" lines in the header comment: replaced where they are, added at the end of
     the header comment when there are none yet, removed when nothing is held back. Writing again with the
     same pages so gives the same text, whatever other desks added since. mine (held_mine): the lines its
     note may have now, which tell it from another desk's note of the same name (two folders both called
-    "papers", say). had_note: its last whole Write left a note; when no note has its lines (edited by hand)
-    and only one note has its name, that one is its own."""
+    "papers", say). A note no longer as the desk wrote it (edited by hand) is left as it is: it could be the
+    other desk's, so the desk adds its own again."""
     marker = held_marker(desk_name)
     block = [marker] + [f"#   - {x}" for x in held_lines(held)]
     blocks = []
@@ -292,8 +293,6 @@ def set_held(lines: list[str], desk_name: str, held: list[str], mine: list = (No
             ours = next((b for b in blocks if lines[b[0] + 1:b[1]] == [f"#   - {x}" for x in lines_were]), None)
         if ours:
             break
-    if ours is None and had_note and len(blocks) == 1:
-        ours = blocks[0]
     if ours:
         i, j = ours
         if held:
@@ -319,7 +318,7 @@ def merge(text: str, *, exams: list[dict], subjects: list[dict], files: list[dic
     _sync(lines, "exams", "id", [(e["id"], lambda ind, e=e: exam_lines(e, ind)) for e in exams], before.get("exams", []))
     _sync(lines, "subjects", "id", [(s["id"], lambda ind, s=s: subject_lines(s, ind)) for s in subjects], before.get("subjects", []))
     _sync(lines, "files", "file", [(f["file"], lambda ind, f=f: file_lines(f, ind)) for f in files], before.get("files", []), gap=True)
-    set_held(lines, desk_name, held, held_mine(before), bool(before.get("held")))
+    set_held(lines, desk_name, held, held_mine(before))
     return "\n".join(lines) + "\n"
 
 
@@ -343,6 +342,7 @@ class Target:
     subjects: list[dict] = field(default_factory=list)
     remove: list[str] = field(default_factory=list)
     handed: dict = field(default_factory=lambda: {"exams": [], "subjects": []})  # the desk's, used by a paper it did not write: left as they are
+    sure: dict = field(default_factory=dict)  # files / exams / subjects -> the desk's for certain (not only planned by a Write that stopped)
 
     @property
     def rel(self) -> str:
@@ -463,21 +463,30 @@ def _fill(t: Target, desk: Desk, plan: Plan, desk_name: str) -> None:
     drop_placeholders(lines)
     m = yaml.safe_load("\n".join(lines)) or {}
     folder = t.path.parent
-    # A PDF name a Write that stopped meant to use and may not have written (`claimed`) is another desk's
-    # once a paper is listed under it that is not the PDF this desk wrote: this desk leaves it alone.
+    # What a Write that stopped had only planned (`claimed`: a PDF name, exam or subject it may not have
+    # written, or a PDF it was removing) is this desk's once the manifest shows its own paper there, and
+    # another desk's once that desk's paper is there instead: a PDF that is not the one this desk wrote,
+    # listed under the name, or an exam or subject that another desk's paper uses and none of this desk's.
+    claimed = {n: set(t.before.get(k) or []) for n, k in (("files", "claimed"), ("exams", "claimed_exams"), ("subjects", "claimed_subjects"))}
     marks, listed = t.before.get("pdfs") or {}, {str(f.get("file")) for f in m.get("files") or []}
-    lost = {x for x in t.before.get("claimed", []) if x in listed and not ((folder / x).is_file() and same_pdf(folder / x, marks.get(x)))}
+    lost = {x for x in claimed["files"] if x in listed and not ((folder / x).is_file() and same_pdf(folder / x, marks.get(x)))}
     files = [x for x in t.before["files"] if x not in lost]
     foreign_files = [f for f in m.get("files") or [] if f.get("file") not in files]
+    own_files = [f for f in m.get("files") or [] if f.get("file") in files]
+    shared_exams, my_exams = ({str(f.get("exam")) for f in fs} for fs in (foreign_files, own_files))
+    shared_subjects, my_subjects = ({str(p.get("subject")) for f in fs for p in f.get("pages") or []} for fs in (foreign_files, own_files))
+    before = {"exams": [x for x in t.before["exams"] if not (x in claimed["exams"] and x in shared_exams and x not in my_exams)],
+              "subjects": [x for x in t.before["subjects"] if not (x in claimed["subjects"] and x in shared_subjects and x not in my_subjects)]}
+    t.sure = {"files": {x for x in files if x not in claimed["files"] or x in listed},
+              "exams": {x for x in before["exams"] if x not in claimed["exams"] or x in my_exams},
+              "subjects": {x for x in before["subjects"] if x not in claimed["subjects"] or x in my_subjects}}
     # An exam or subject the desk added that a file it did not write uses now (another folder's paper filed
     # under it) is left as it is while that file uses it: moved, re-dated or removed, that paper would lose
     # it. The desk keeps it in its record (handed) and takes it back once no such file uses it.
-    shared_exams = {str(f.get("exam")) for f in foreign_files}
-    shared_subjects = {str(p.get("subject")) for f in foreign_files for p in f.get("pages") or []}
-    t.handed = {"exams": [x for x in t.before["exams"] if x in shared_exams], "subjects": [x for x in t.before["subjects"] if x in shared_subjects]}
-    own_ids = set(t.before["exams"])
-    t.before = {**t.before, "files": files, "exams": [x for x in t.before["exams"] if x not in shared_exams],
-                "subjects": [x for x in t.before["subjects"] if x not in shared_subjects]}
+    t.handed = {"exams": [x for x in before["exams"] if x in shared_exams], "subjects": [x for x in before["subjects"] if x in shared_subjects]}
+    own_ids = set(before["exams"])
+    t.before = {**t.before, "files": files, "exams": [x for x in before["exams"] if x not in shared_exams],
+                "subjects": [x for x in before["subjects"] if x not in shared_subjects]}
     existing = [e for e in m.get("exams") or [] if str(e.get("id")) not in t.before["exams"]]
     own = [e for e in m.get("exams") or [] if str(e.get("id")) in own_ids]
     existing_ids = {str(e.get("id")) for e in existing}
@@ -627,12 +636,16 @@ def write(folder: Path, desk: Desk, sources: list[Source], log=lambda msg: None,
         # Until this manifest is written whole, what the desk wrote before and what it writes now both count as
         # its own, and the record says the Write has not ended: a Write that stops anywhere (a PDF open in a
         # viewer, desk-decisions.json that cannot be saved) is never taken for done, and the next one replaces
-        # both in place, never adding a paper a second time. A new PDF name is only `claimed` until its PDF is
-        # known (its mark saved, before the manifest lists it), and the note may have its old or new lines.
-        sure = set(t.before["files"]) - set(t.before.get("claimed", []))
+        # both in place, never adding a paper a second time. What is not certainly its own yet (a new PDF name,
+        # exam or subject, a PDF it removes) is only `claimed` (see _fill), each PDF known by its mark, and the
+        # note may have its old or its new lines.
         record = {n: list(dict.fromkeys(t.before[n] + new[n])) for n in new}
         notes = held_mine(t.before) + [held_lines(t.held)]
-        record.update(claimed=[x for x in record["files"] if x not in sure], pdfs=dict(t.before.get("pdfs") or {}),
+        gone = {x: pdf_mark(t.path.parent / x) for x in t.remove if (t.path.parent / x).is_file()}
+        record.update(claimed=[x for x in record["files"] if x not in t.sure["files"] or x in t.remove],
+                      claimed_exams=[x for x in record["exams"] if x not in t.sure["exams"]],
+                      claimed_subjects=[x for x in record["subjects"] if x not in t.sure["subjects"]],
+                      pdfs={**(t.before.get("pdfs") or {}), **gone},
                       held_any=[c for i, c in enumerate(notes) if c not in notes[:i]], unfinished=True)
         if "held" in t.before:
             record["held"] = t.before["held"]  # what the last whole Write left
@@ -659,12 +672,12 @@ def write(folder: Path, desk: Desk, sources: list[Source], log=lambda msg: None,
             made[f["file"]] = pdf_mark(out)
         record["pdfs"].update(made)
         save(folder, desk, only)  # every new PDF known before the manifest lists it
-        for name in t.remove:
-            log(f"{t.rel}: removing {name} (no page goes there any more)")
-            (t.path.parent / name).unlink(missing_ok=True)
         text = manifest_text(t, desk_name)
         yaml.safe_load(text)  # never leave a manifest the pipeline cannot read
         _write_text(t.path, text)
+        for name in t.remove:  # only once the manifest no longer lists it
+            log(f"{t.rel}: removing {name} (no page goes there any more)")
+            (t.path.parent / name).unlink(missing_ok=True)
         desk.written[t.rel] = {**new, "held": held_lines(t.held), "pictures": pictures(folder, desk, t), "pdfs": made}
         save(folder, desk, only)  # after each manifest, so a crash midway still knows what the desk wrote
     for t in plan.targets:
