@@ -30,8 +30,9 @@ The pipeline reads the manifests and PDFs on disk, never the decisions. So the d
 only while those are what a Write would leave now (freshness): a change made since, on the desk or
 not, needs another Write first. A Write that stops midway leaves both what the desk wrote before and
 what it was writing counted as its own, so the next Write replaces them in place. What it had only
-planned (a PDF name, exam or subject not on disk yet, or one it was removing) is its own once the
-manifest shows its paper there, and another desk's once that desk's paper is there instead.
+planned (a PDF name, exam or subject not on disk yet, a PDF it was removing, or an exam or subject it had
+removed from the manifest) is its own once the manifest shows its paper there, and another desk's once
+that desk's paper is there instead.
 """
 
 import contextlib
@@ -648,14 +649,17 @@ def write(folder: Path, desk: Desk, sources: list[Source], log=lambda msg: None,
         # its own, and the record says the Write has not ended: a Write that stops anywhere (a PDF open in a
         # viewer, desk-decisions.json that cannot be saved) is never taken for done, and the next one replaces
         # both in place, never adding a paper a second time. What is not certainly its own yet (a new PDF name,
-        # exam or subject, or one it removes) is only `claimed` (see _fill), each PDF known by its mark. Its note
-        # is known by its id, and one written before notes had an id by the lines it may have (held_any).
+        # exam or subject, or a PDF it removes) is only `claimed` (see _fill), each PDF known by its mark. An exam
+        # or subject it removes is claimed once the manifest no longer has it (below): until then another
+        # folder's paper may join it, as a dated exam or a subject is shared, and it stays this desk's. A no-year
+        # exam, which no other folder joins, is claimed from the start. Its note is known by its id, and one
+        # written before notes had an id by the lines it may have (held_any).
         record = {n: list(dict.fromkeys(t.before[n] + new[n])) for n in new}
         notes = held_mine(t.before)
         gone = {x: pdf_mark(t.path.parent / x) for x in t.remove if (t.path.parent / x).is_file()}
         record.update(claimed=[x for x in record["files"] if x not in t.sure["files"] or x in t.remove],
-                      claimed_exams=[x for x in record["exams"] if x not in t.sure["exams"] or x not in new["exams"]],
-                      claimed_subjects=[x for x in record["subjects"] if x not in t.sure["subjects"] or x not in new["subjects"]],
+                      claimed_exams=[x for x in record["exams"] if x not in t.sure["exams"] or (x not in new["exams"] and is_undated(x))],
+                      claimed_subjects=[x for x in record["subjects"] if x not in t.sure["subjects"]],
                       pdfs={**(t.before.get("pdfs") or {}), **gone}, note=t.note, unfinished=True)
         if notes:
             record["held_any"] = [c for i, c in enumerate(notes) if c not in notes[:i]]
@@ -687,6 +691,12 @@ def write(folder: Path, desk: Desk, sources: list[Source], log=lambda msg: None,
         text = manifest_text(t, desk_name)
         yaml.safe_load(text)  # never leave a manifest the pipeline cannot read
         _write_text(t.path, text)
+        # The manifest no longer has what this Write removes (another folder may make the same id again), and
+        # its note, if it holds pages back, is the one with its id.
+        record.update(claimed_exams=[x for x in record["exams"] if x not in t.sure["exams"] or x not in new["exams"]],
+                      claimed_subjects=[x for x in record["subjects"] if x not in t.sure["subjects"] or x not in new["subjects"]])
+        record.pop("held_any", None)
+        save(folder, desk, only)
         for name in t.remove:  # only once the manifest no longer lists it
             log(f"{t.rel}: removing {name} (no page goes there any more)")
             (t.path.parent / name).unlink(missing_ok=True)
