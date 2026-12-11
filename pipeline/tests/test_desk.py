@@ -1,6 +1,8 @@
 import io
 import json
+import shutil
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -398,6 +400,11 @@ def page_image(doc, i: int) -> Image.Image:
     return Image.frombytes("RGB", (pix.width, pix.height), pix.samples)
 
 
+def before_ids(text: str, note: str) -> str:
+    """A manifest as a desk older than ids left it: no id in its "Held back" note or on its file entries."""
+    return text.replace(f"; note {note}", "").replace(f" (note {note})", "")
+
+
 def make_pdf(path: Path, pages: int, landscape: bool = False) -> None:
     """Pages with a red 'name' near the top left."""
     doc = pymupdf.open()
@@ -468,6 +475,9 @@ class Write(unittest.TestCase):
         # rotation 0: the desk's PDFs are already upright, so the pipeline does not ask which way they face
         self.assertEqual(files["bca-sem1_2024-25_mst1.pdf"]["pages"], [{"page": 1, "subject": "maths", "rotation": 0}, {"page": 2, "subject": "maths", "continues_previous": True, "rotation": 0}])
         self.assertEqual(files["bca-sem1_2024-25_end.pdf"]["pages"], [{"page": 1, "subject": "maths", "rotation": 0}, {"page": 2, "subject": "c-lang", "rotation": 0}])
+        note = desk.written["data/raw/test-college/bca/sem1/manifest.yaml"]["note"]  # each file entry carries the desk's id
+        self.assertIn(f'- file: bca-sem1_2024-25_mst1.pdf   # made by the intake desk from "Senior folder" (note {note})\n',
+                      (self.sem1 / "manifest.yaml").read_text(encoding="utf-8"))
         held = (self.sem2 / "manifest.yaml").read_text(encoding="utf-8")
         self.assertTrue(held.splitlines()[1].startswith("# Made by the intake desk"))
         self.assertIn('"tests.pdf" page 3: no test number. physics. 20 marks', held)
@@ -921,8 +931,10 @@ class Write(unittest.TestCase):
                 b = decisions.from_dict({"pages": {"more.pdf#1": {"parts": [{**paper, "kind": "end"}]}}})
                 sa, sb = list_sources(self.src)[0], list_sources(other)[0]
                 export.write(self.src, a, sa)
-                if older:  # written by a desk that kept no record of its PDFs
-                    a.written["data/raw/test-college/bca/sem1/manifest.yaml"] = {n: a.written["data/raw/test-college/bca/sem1/manifest.yaml"][n] for n in ("files", "exams", "subjects")}
+                if older:  # written by a desk that kept no record of its PDFs, nor ids
+                    was = a.written["data/raw/test-college/bca/sem1/manifest.yaml"]
+                    a.written["data/raw/test-college/bca/sem1/manifest.yaml"] = {n: was[n] for n in ("files", "exams", "subjects")}
+                    (self.sem1 / "manifest.yaml").write_text(before_ids((self.sem1 / "manifest.yaml").read_text(encoding="utf-8"), was["note"]), encoding="utf-8")
                 a.pages["end/two papers.pdf#1"].parts[0] = Part(status="skip", reason="not a question paper")
                 real, calls = export.save, []
 
@@ -948,6 +960,130 @@ class Write(unittest.TestCase):
                 self.assertEqual((self.sem1 / theirs).read_bytes(), pdf)
                 self.assertEqual(sorted(p.name for p in self.sem1.glob("*.pdf")), sorted(["bca-sem1_2024-25_mst1.pdf", theirs]))
                 self.assertEqual((export.freshness(self.src, a, sa), export.freshness(other, b, sb)), (FRESH, FRESH))
+
+    def drop_by_hand(self, name: str, exam: str = "") -> None:
+        """The maintainer deletes a paper by hand: its entry in the manifest (and its exam, if given) and its PDF."""
+        manifest = self.sem1 / "manifest.yaml"
+        lines = manifest.read_text(encoding="utf-8").splitlines()
+        i, j = export._item(lines, *export._section(lines, "files"), "file", name)
+        del lines[i - (not lines[i - 1].strip()):j]  # and the blank line before it
+        if exam:
+            del lines[slice(*export._item(lines, *export._section(lines, "exams"), "id", exam))]
+        manifest.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        (self.sem1 / name).unlink()
+
+    def test_a_name_freed_by_hand_and_taken_by_another_folder_stays_that_folders(self):
+        """Folder A wrote its MST-1. The maintainer deletes its entry and PDF by hand (its exam too, or not), and
+        folder B files its own MST-1 of that year under the name now free. A's record still has the name, but
+        the entry carries B's id: A's next Write files A's paper under _2 and leaves B's entry and PDF alone.
+        From then on neither folder's Write changes the other's papers."""
+        paper = {"status": "use", "course": "bca", "semester": 1, "session": "2024-25", "kind": "mst1"}
+        skip = {"parts": [{"status": "skip", "reason": "not a question paper"}]}
+        name, rel = "bca-sem1_2024-25_mst1.pdf", "data/raw/test-college/bca/sem1/manifest.yaml"
+        for exam in ("", "mst1"):
+            with self.subTest(exam=exam):
+                self.setUp()
+                self.sem1_manifest()
+                other = self.src.parent / "Second folder"
+                make_pdf(other / "more.pdf", 1)
+                a = decisions.from_dict({"pages": {"tests.pdf#1": {"parts": [{**paper, "subject": "maths"}]}, "tests.pdf#2": skip,
+                                                   "tests.pdf#3": skip, "end/two papers.pdf#1": skip}})
+                b = decisions.from_dict({"pages": {"more.pdf#1": {"parts": [{**paper, "subject": "c-lang"}]}},
+                                         "subjects": {"bca/1": [{"id": "c-lang", "name": "C Programming", "aliases": []}]}})
+                sa, sb = list_sources(self.src)[0], list_sources(other)[0]
+                export.write(self.src, a, sa)
+                self.drop_by_hand(name, exam)
+                export.write(other, b, sb)
+                self.assertEqual(b.written[rel]["files"], [name])
+                self.assertIn(f'(note {b.written[rel]["note"]})', (self.sem1 / "manifest.yaml").read_text(encoding="utf-8"))
+                for folder, desk, sources in [(self.src, a, sa), (other, b, sb)] * 2:
+                    theirs = (self.sem1 / name).read_bytes()  # B draws its PDF again at each of its own Writes
+                    plan, results = export.write(folder, desk, sources)
+                    self.assertTrue(results[0]["ok"], results[0]["check"])
+                    if folder == self.src:
+                        self.assertEqual((self.sem1 / name).read_bytes(), theirs)
+                    m = yaml.safe_load((self.sem1 / "manifest.yaml").read_text(encoding="utf-8"))
+                    self.assertEqual({f["file"]: [p["subject"] for p in f["pages"]] for f in m["files"]},
+                                     {name: ["c-lang"], "bca-sem1_2024-25_mst1_2.pdf": ["maths"]})
+                    self.assertEqual((export.freshness(self.src, a, sa), export.freshness(other, b, sb)), (FRESH, FRESH))
+                self.assertEqual((a.written[rel]["files"], b.written[rel]["files"]), (["bca-sem1_2024-25_mst1_2.pdf"], [name]))
+
+    def test_a_pdf_of_the_same_bytes_as_another_folders_is_never_taken_for_its_own(self):
+        """Both folders file the same photo the same way, so they draw the same PDF bytes. Folder A skips its
+        MST-1, and that Write stops once the PDF is removed: at saving its record, or at removing its End Sem
+        (open in a viewer). Folder B then files the same page under the name now free. B's PDF passes for the
+        one A wrote, but the entry carries B's id: A's next Write leaves B's entry and PDF alone."""
+        paper = {"status": "use", "course": "bca", "semester": 1, "session": "2024-25", "subject": "maths"}
+        skip = {"parts": [{"status": "skip", "reason": "not a question paper"}]}
+        name, end, rel = "bca-sem1_2024-25_mst1.pdf", "bca-sem1_2024-25_end.pdf", "data/raw/test-college/bca/sem1/manifest.yaml"
+
+        def same_bytes(images, out):  # a PDF that does not say when it was drawn: the same pages give the same bytes
+            images[0].save(out, save_all=True, append_images=images[1:], resolution=200.0, creationDate=time.gmtime(0), modDate=time.gmtime(0))
+
+        for stop in ("record", "pdf"):
+            with self.subTest(stop=stop), mock.patch.object(intake, "save_pdf", same_bytes):
+                self.setUp()
+                self.sem1_manifest()
+                other = self.src.parent / "Second folder"
+                other.mkdir()
+                shutil.copy(self.src / "tests.pdf", other / "tests.pdf")
+                a = decisions.from_dict({"pages": {"tests.pdf#1": {"parts": [{**paper, "kind": "mst1"}]}, "tests.pdf#2": skip,
+                                                   "tests.pdf#3": skip, "end/two papers.pdf#1": {"parts": [{**paper, "kind": "end"}]}}})
+                b = decisions.from_dict({"pages": {"tests.pdf#1": {"parts": [{**paper, "kind": "mst1"}]}, "tests.pdf#2": skip, "tests.pdf#3": skip}})
+                sa, sb = list_sources(self.src)[0], list_sources(other)[0]
+                export.write(self.src, a, sa)
+                mark = a.written[rel]["pdfs"][name]
+                a.pages["tests.pdf#1"].parts[0] = Part(status="skip", reason="not a question paper")
+                if stop == "pdf":
+                    a.pages["end/two papers.pdf#1"].parts[0] = Part(status="skip", reason="not a question paper")
+                with self.stop_after_the_manifest(stop, end), self.assertRaises(PermissionError):
+                    export.write(self.src, a, sa)
+                a = decisions.load(self.src)
+                self.assertFalse((self.sem1 / name).exists())
+                export.write(other, b, sb)
+                self.assertTrue(export.same_pdf(self.sem1 / name, mark))  # B's PDF passes for A's by its mark
+                theirs = (self.sem1 / name).read_bytes()
+                for folder, desk, sources in [(self.src, a, sa), (other, b, sb)] * 2:
+                    plan, results = export.write(folder, desk, sources)
+                    self.assertTrue(results[0]["ok"], results[0]["check"])
+                    self.assertTrue((self.sem1 / name).is_file())
+                    self.assertEqual((self.sem1 / name).read_bytes(), theirs)
+                    m = yaml.safe_load((self.sem1 / "manifest.yaml").read_text(encoding="utf-8"))
+                    self.assertEqual({f["file"]: f["exam"] for f in m["files"]}, {name: "mst1"} if stop == "pdf" else {end: "end", name: "mst1"})
+                    self.assertEqual(sorted(p.name for p in self.sem1.glob("*.pdf")), [name] if stop == "pdf" else [end, name])
+                    self.assertEqual((export.freshness(self.src, a, sa), export.freshness(other, b, sb)), (FRESH, FRESH))
+                self.assertEqual((a.written[rel]["files"], b.written[rel]["files"]), ([] if stop == "pdf" else [end], [name]))
+
+    def test_a_pdf_of_its_own_replaced_by_hand_is_drawn_again(self):
+        """A PDF the desk wrote, replaced by hand, is still the desk's: its entry carries the desk's id. The next
+        Write draws it again under its name, also when the Write that made it stopped once the manifest listed it
+        (at saving the record right after the manifest, or at the end), and never files the paper again under _2."""
+        paper = {"status": "use", "course": "bca", "semester": 1, "session": "2024-25", "subject": "maths", "kind": "mst1"}
+        skip = {"parts": [{"status": "skip", "reason": "not a question paper"}]}
+        name, rel = "bca-sem1_2024-25_mst1.pdf", "data/raw/test-college/bca/sem1/manifest.yaml"
+        for stop in ("", "claim", "record"):
+            with self.subTest(stop=stop):
+                self.setUp()
+                self.sem1_manifest()
+                a = decisions.from_dict({"pages": {"tests.pdf#1": {"parts": [paper]}, "tests.pdf#2": skip, "tests.pdf#3": skip, "end/two papers.pdf#1": skip}})
+                sa = list_sources(self.src)[0]
+                if stop:
+                    with self.stop_after_the_manifest(stop), self.assertRaises(PermissionError):
+                        export.write(self.src, a, sa)
+                    a = decisions.load(self.src)
+                    self.assertIn(name, a.written[rel]["claimed"])  # only planned, as far as the record knows
+                else:
+                    export.write(self.src, a, sa)
+                pdf = self.sem1 / name
+                pdf.write_bytes(pdf.read_bytes() + b"\n% made again by hand\n")
+                self.assertFalse(export.freshness(self.src, a, sa)["fresh"])
+                plan, results = export.write(self.src, a, sa)
+                self.assertTrue(results[0]["ok"], results[0]["check"])
+                self.assertNotIn(b"made again by hand", pdf.read_bytes())
+                m = yaml.safe_load((self.sem1 / "manifest.yaml").read_text(encoding="utf-8"))
+                self.assertEqual([f["file"] for f in m["files"]], [name])
+                self.assertEqual(sorted(p.name for p in self.sem1.glob("*.pdf")), [name])
+                self.assertEqual(export.freshness(self.src, a, sa), FRESH)
 
     def test_two_folders_writing_one_manifest_leave_each_other_alone(self):
         """Two folders (two days of uploads, say), each with a held-back page and no-year papers for one
@@ -1125,7 +1261,7 @@ class Write(unittest.TestCase):
         export.write(self.src, a, sa)
         export.write(other, b, sb)
         note = b.written[rel].pop("note")  # as a desk older than ids left it
-        manifest.write_text(manifest.read_text(encoding="utf-8").replace(f"; note {note}", ""), encoding="utf-8")
+        manifest.write_text(before_ids(manifest.read_text(encoding="utf-8"), note), encoding="utf-8")
         old = export.held_marker(self.src.name)
 
         def notes():
@@ -1175,7 +1311,7 @@ class Write(unittest.TestCase):
                 export.write(other, b, sb)
                 text = manifest.read_text(encoding="utf-8")
                 for d in (a, b):  # as a desk older than ids left them
-                    text = text.replace(f"; note {d.written[rel].pop('note')}", "")
+                    text = before_ids(text, d.written[rel].pop("note"))
                 manifest.write_text(text, encoding="utf-8")
                 for d, folder in ((a, self.src), (b, other)):
                     decisions.save(folder, d)
@@ -1212,8 +1348,8 @@ class Write(unittest.TestCase):
 
         # The note as a desk older than ids left it: the next Write gives it its id, in place.
         note = desk.written[rel].pop("note")
-        manifest.write_text(manifest.read_text(encoding="utf-8").replace(f"; note {note}", ""), encoding="utf-8")
-        self.assertIn("the manifest is not what the pages say now", export.freshness(self.src, desk, sources)["stale"][rel])
+        manifest.write_text(before_ids(manifest.read_text(encoding="utf-8"), note), encoding="utf-8")
+        self.assertEqual(export.freshness(self.src, desk, sources)["stale"][rel], OLDER_DESK)
         self.write(desk)
         text = manifest.read_text(encoding="utf-8")
         self.assertEqual((text.count("Held back by the intake desk"), text.count("; note "), text.count("20 marks")), (1, 1, 1))
@@ -1221,7 +1357,7 @@ class Write(unittest.TestCase):
 
         # Such a note edited by hand is left as it is.
         note = desk.written[rel].pop("note")
-        manifest.write_text(manifest.read_text(encoding="utf-8").replace(f"; note {note}", "").replace("20 marks", "20 marks (checked)"), encoding="utf-8")
+        manifest.write_text(before_ids(manifest.read_text(encoding="utf-8"), note).replace("20 marks", "20 marks (checked)"), encoding="utf-8")
         self.write(desk)
         text = manifest.read_text(encoding="utf-8")
         self.assertEqual((text.count("Held back by the intake desk"), text.count("20 marks (checked)")), (2, 1))

@@ -26,6 +26,12 @@ or subject the desk added that a file it did not write uses now is left as it is
 carries an id the desk keeps, so two desks with one name keep their notes apart. A PDF name already used by a file the desk did not
 write gets _2, _3 (the desk never adds pages to a PDF it did not make).
 
+Each file entry the desk writes carries that id too (`# made by the intake desk from "papers" (note 1a2b3c4d)`).
+An entry with another desk's id is that desk's, whatever this desk's record says: a name of its own freed by
+hand that another folder then took, or a PDF with the same bytes as its own (the same photo filed twice). An
+entry with its own id is its own, and so is its PDF, which is drawn again if it was replaced by hand. Only
+an entry with no id (written by hand, or by a desk older than ids) goes by the record and the PDF it wrote.
+
 The pipeline reads the manifests and PDFs on disk, never the decisions. So the desk shows Write as done
 only while those are what a Write would leave now (freshness): a change made since, on the desk or
 not, needs another Write first. A Write that stops midway leaves both what the desk wrote before and
@@ -57,6 +63,7 @@ from pipeline.manifest import EXAM_KINDS, date_problem, exam_kind, is_undated, s
 from pipeline.manifest import papers as manifest_papers
 
 KIND_NAMES = {"mst1": "MST-1", "mst2": "MST-2", "mst3": "MST-3", "end": "End Sem"}
+OLDER_DESK = "written by an older desk: write once more, so the desk can tell from now on"
 SUBJECT_ID = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
 
 
@@ -258,6 +265,27 @@ def held_marker(desk_name: str, note: str = "") -> str:
     return f'# Held back by the intake desk from "{desk_name}" (not listed below until the missing detail is known{known}):'
 
 
+def made_by(desk_name: str, note: str) -> str:
+    """The comment on the first line of each file entry the desk writes. note: the same id as its "Held back"
+    note (held_marker), which tells its entries from those of every other folder, one with the same name too."""
+    return f'made by the intake desk from "{desk_name}" (note {note})'
+
+
+MADE_BY = re.compile(r'#\s*made by the intake desk from ".*" \(note (\w+)\)\s*$')
+
+
+def writers(lines: list[str], files: set[str]) -> dict[str, str]:
+    """file -> the id in the comment of its entry (made_by), "" for an entry with none (written by hand, or by
+    a desk older than ids): read from the line the merge replaces (_item)."""
+    out = {}
+    section = _section(lines, "files") if files else (0, 0)
+    for name in files:
+        span = _item(lines, *section, "file", name)
+        hit = MADE_BY.search(lines[span[0]]) if span else None
+        out[name] = hit[1] if hit else ""
+    return out
+
+
 def held_lines(held: list[str]) -> list[str]:
     """The held-back parts as the manifest's comment shows them: one line each, whatever the note."""
     return [" ".join(h.splitlines()) for h in held]
@@ -353,7 +381,8 @@ class Target:
     remove: list[str] = field(default_factory=list)
     handed: dict = field(default_factory=lambda: {"exams": [], "subjects": []})  # the desk's, used by a paper it did not write: left as they are
     sure: dict = field(default_factory=dict)  # files / exams / subjects -> the desk's for certain (not only planned by a Write that stopped)
-    note: str = ""  # the id of the desk's "Held back" note (held_marker), the same from its first Write on
+    note: str = ""  # the desk's id in this manifest (its "Held back" note and file entries), the same from its first Write on
+    unmarked: list[str] = field(default_factory=list)  # the desk's files listed with no id (written by a desk older than ids)
 
     @property
     def rel(self) -> str:
@@ -481,8 +510,16 @@ def _fill(t: Target, desk: Desk, plan: Plan, desk_name: str) -> None:
     # listed under the name, or an exam or subject that another desk's paper uses and none of this desk's.
     claimed = {n: set(t.before.get(k) or []) for n, k in (("files", "claimed"), ("exams", "claimed_exams"), ("subjects", "claimed_subjects"))}
     marks, listed = t.before.get("pdfs") or {}, {str(f.get("file")) for f in m.get("files") or []}
-    lost = {x for x in claimed["files"] if x in listed and not ((folder / x).is_file() and same_pdf(folder / x, marks.get(x)))}
+    # A file entry the desk writes carries its id (made_by). One with another desk's id is that desk's, whatever
+    # this desk's record says: a name of its own freed by hand that another folder took, or a PDF with the same
+    # bytes as its own. One with this desk's id is its own, its PDF too, even replaced by hand (drawn again).
+    # Only an entry with no id (written by hand, or by a desk older than ids) goes by the record, and a name
+    # the record only claims by the PDF the desk wrote.
+    writer = writers(lines, listed)
+    lost = {x for x in t.before["files"] if writer.get(x) and writer[x] != t.note}
+    lost |= {x for x in claimed["files"] if x in listed and not writer[x] and not ((folder / x).is_file() and same_pdf(folder / x, marks.get(x)))}
     files = [x for x in t.before["files"] if x not in lost]
+    t.unmarked = [x for x in files if x in listed and not writer[x]]
     foreign_files = [f for f in m.get("files") or [] if f.get("file") not in files]
     own_files = [f for f in m.get("files") or [] if f.get("file") in files]
     shared_exams, my_exams = ({str(f.get("exam")) for f in fs} for fs in (foreign_files, own_files))
@@ -570,7 +607,7 @@ def _fill(t: Target, desk: Desk, plan: Plan, desk_name: str) -> None:
             page = desk.page(p.key)
             comment = "; ".join(x for x in (p.label, "blacked out" if page.boxes else "", d.note.replace("\n", " ")) if x)
             pages.append({"page": i, "subject": d.subject, "continues": d.continues, "class_section": d.class_section, "comment": comment, "piece": p})
-        t.files.append({"file": name, "exam": ids[(s, k)], "session": s, "kind": k, "pages": pages, "comment": f'made by the intake desk from "{desk_name}"'})
+        t.files.append({"file": name, "exam": ids[(s, k)], "session": s, "kind": k, "pages": pages, "comment": made_by(desk_name, t.note)})
     t.remove = [f for f in t.before["files"] if f not in assigned]
     sitting_clashes(t, plan)
 
@@ -760,12 +797,14 @@ def freshness(folder: Path, desk: Desk, sources: list[Source], only: str = "") -
             stale[t.rel] = "not written yet"
         elif done.get("unfinished"):
             stale[t.rel] = "a Write of it stopped before the end: write again"
+        elif t.unmarked:  # entries with no id (made_by): the manifest is not what a Write would leave either
+            stale[t.rel] = OLDER_DESK
         elif manifest_text(t, desk_name) != t.text:
             stale[t.rel] = "the manifest is not what the pages say now"
         elif missing := [f["file"] for f in t.files if not (t.path.parent / f["file"]).is_file()]:
             stale[t.rel] = f"{missing[0]} is missing"
         elif "pictures" not in done or "pdfs" not in done:
-            stale[t.rel] = "written by an older desk: write once more, so the desk can tell from now on"
+            stale[t.rel] = OLDER_DESK
         elif other := [f["file"] for f in t.files if not same_pdf(t.path.parent / f["file"], done["pdfs"].get(f["file"]))]:
             stale[t.rel] = f"{other[0]} is not the PDF the desk wrote last (changed or replaced since)"
         elif done["pictures"] != pictures(folder, desk, t):
