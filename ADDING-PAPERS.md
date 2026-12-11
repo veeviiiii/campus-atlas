@@ -233,7 +233,11 @@ Writing again after a change replaces only what the desk wrote before. Edit page
 the desk's own lines in the manifest (the next write would put them back). Two folders (two days
 of uploads, say) can write the same semester, even folders with the same name: each keeps its own
 lines, its "Held back" note (known by the id after "note" in its first line), its exam ids and its
-PDF names, whichever writes last. An exam or
+PDF names, whichever writes last. Each file entry the desk writes carries the same id
+(`# made by the intake desk from "papers" (note 1a2b3c4d)`), so a folder never takes another folder's
+entry or PDF: not when you delete a paper by hand and the other folder files its own under the freed
+name, and not when both folders file the same photo (the same PDF bytes). A PDF the desk wrote that is
+replaced by hand is drawn again at the next Write. An exam or
 subject one folder added that the other folder's papers now use stays as it is while they use it:
 changing the first folder's pages never moves, re-dates or removes it. Once no other paper uses it,
 the first folder asks for one more Write, which updates it or removes it if it has no paper left.
@@ -256,7 +260,8 @@ A change the desk could not save (the bar says **Not saved** and why) is never w
 so until it is undone or fixed. When only problems in the decisions are left (**fix, then write
 again**), Write lists them.
 
-A folder last written by a desk older than this check asks for one more Write, once. A desk started
+A folder last written by a desk older than this check, or older than the ids on file entries, asks for
+one more Write, once. A desk started
 before an update says so: close it (top right) and start it again.
 
 **Run the pipeline** (after writing, or step 5 of the bar, on a manifest the desk wrote) runs step 7,
