@@ -35,7 +35,13 @@ const S = {
   dirty: false,
   run: null, // { next, text, last }: the pipeline run started from this page, last = the latest GET /api/run
   written: [], // the manifests the desk wrote for this folder
-  writtenFresh: false, // nothing changed since they were written
+  writtenFresh: false, // they and their PDFs are what a Write would leave now (the server checks on opening and after a Write)
+  stale: {}, // manifest -> why it is not, as the server last checked; null after a change since (not known)
+  blocked: "", // why the decisions cannot be written now (problems to fix), as the server last checked
+  checking: null, // the server asked again whether the files are up to date (when the Run sheet opens)
+  saving: null, // the save on its way to the server, if one is
+  changes: 0, // changes made on this page, so an answer about decisions changed since it was asked is not taken
+  oldDesk: false, // the desk answering was started before this page's code, so it cannot tell whether the files are up to date
   keysOpen: false,
   browseFrom: "",
   toastTimer: null,
@@ -165,32 +171,52 @@ function ensureManifest(c, sem) {
 
 function changed() {
   S.dirty = true;
+  S.changes++;
   S.writtenFresh = false;
+  S.stale = null; // which manifests the change touched is known again only when the server checks (on opening, after a Write)
   $("#saved").textContent = "Saving…";
   clearTimeout(S.saveTimer);
   S.saveTimer = setTimeout(save, 400);
   refresh();
 }
 
-async function save() {
+/** Send the decisions to the server. Ends once every change made so far is saved (or failed to save:
+ *  S.dirty again), including a save the timer started before. */
+function save() {
   clearTimeout(S.saveTimer);
-  if (!S.dirty) return;
+  if (!S.dirty) return S.saving || Promise.resolve();
   S.dirty = false;
-  try {
-    const r = await api("PUT", "/api/state", S.state);
-    $("#saved").textContent = `Saved ${r.saved}`;
-    $("#saved").className = "mono";
-    if (Object.keys(S.sugs).length && !S.readTimer) fetchRead(); // a decided page can change what the next page is suggested
-  } catch (e) {
-    S.dirty = true;
-    $("#saved").textContent = `Not saved: ${e.message}`;
-    $("#saved").className = "mono error";
-  }
+  const before = S.saving;
+  const p = (async () => {
+    if (before) await before; // one save at a time, in order
+    try {
+      const r = await api("PUT", "/api/state", S.state);
+      $("#saved").textContent = `Saved ${r.saved}`;
+      $("#saved").className = "mono";
+      if (Object.keys(S.sugs).length && !S.readTimer) fetchRead(); // a decided page can change what the next page is suggested
+    } catch (e) {
+      S.dirty = true;
+      $("#saved").textContent = `Not saved: ${e.message}`;
+      $("#saved").className = "mono error";
+    } finally {
+      if (S.saving === p) S.saving = null;
+    }
+  })();
+  S.saving = p;
+  return p;
+}
+
+/** S.changes as a question about the saved decisions goes out to the server; -1 while a change is not saved
+ *  yet, as the answer is then about older decisions. */
+function askedNow() {
+  return S.dirty || S.saving ? -1 : S.changes;
 }
 
 window.addEventListener("beforeunload", (e) => {
-  if (!S.dirty) return;
-  fetch("/api/state", { method: "PUT", keepalive: true, headers: { "Content-Type": "application/json" }, body: JSON.stringify(S.state) });
+  if (!S.dirty && !S.saving) return;
+  // The browser asks before leaving. The latest decisions go out as the page closes only while no earlier
+  // save is on its way: one waiting at the server could arrive after them and put back the older ones.
+  if (!S.saving) fetch("/api/state", { method: "PUT", keepalive: true, headers: { "Content-Type": "application/json" }, body: JSON.stringify(S.state) });
   e.preventDefault();
 });
 
@@ -1180,6 +1206,7 @@ function attachCanvas(cv, key) {
     }
     const up = [Math.min(d.x0, x), Math.min(d.y0, y), Math.max(d.x0, x), Math.max(d.y0, y)];
     const box = toSource(up, pg.rotation).map((v) => clamp(v, 0, 1));
+    if ((up[2] - up[0]) * d.w < 4 || (up[3] - up[1]) * d.h < 4 || !(box[2] > box[0] && box[3] > box[1])) return drawCanvas(key); // a line, not a box: nothing to black out
     const p = editPage(key);
     p.boxes.push(box);
     S.box = p.boxes.length - 1;
@@ -1262,6 +1289,8 @@ function updateSteps() {
   else if (waiting) next = ["check", `${waiting} page${s(waiting)} suggested: check each against its picture, then accept (A) or fix it.`, take];
   else if (todo && canRead && unread && !r.total) next = ["read", `${todo} to sort. Let the model read the pages first, or start yourself.`, ["Read pages", "read"]];
   else if (todo) next = ["check", `${todo} left to decide: use, skip or held back.`, ["Next page to do", "todo"]];
+  else if (S.oldDesk) next = ["write", whyNotWritten(), null];
+  else if (!S.writtenFresh && S.written.length) next = ["write", whyNotWritten() + (onlyBlocked() ? " Fix that, then write again: the pipeline reads the files on disk as they are." : " The pipeline reads them as they are: write again before you run it (step 5 says which)."), ["Write…", "write"]];
   else if (!S.writtenFresh) next = ["write", "Every page is decided. Write the PDFs and manifests: you see what will be written first.", ["Write…", "write"]];
   else if (running) next = ["run", "The pipeline is running.", ["Show it", "run"]];
   else if (failed && runs.length > 1) next = ["run", `${failed} of the ${runs.length} runs did not finish: their logs are in step 5.`, ["Show it", "run"]];
@@ -1274,7 +1303,8 @@ function updateSteps() {
   const pages = S.info.sources.reduce((n, x) => n + x.pages, 0);
   $("#sub-open").textContent = `${S.info.sources.length} file${s(S.info.sources.length)} · ${pages} page${s(pages)}`;
   $("#progress").textContent = `${total - todo} of ${total} decided`;
-  $("#sub-write").textContent = S.writtenFresh ? `${S.written.length} manifest${s(S.written.length)} written` : S.written.length ? "changed: write again" : "not yet";
+  $("#sub-write").textContent = S.writtenFresh ? `${S.written.length} manifest${s(S.written.length)} written` : !S.written.length ? "not yet"
+    : S.oldDesk ? "restart the desk" : S.stale === null ? "changed: write again" : onlyBlocked() ? "fix, then write again" : "out of date: write again";
   $("#sub-run").textContent = running ? "running…" : runs.length ? (ran ? "finished" : runs.length > 1 && run.code === 0 ? `${failed} of ${runs.length} did not finish` : run.stopped ? "stopped" : "stopped with an error") : "not yet";
   $("#next-text").textContent = next[1];
   const go = $("#next-go");
@@ -1471,8 +1501,9 @@ function load(info) {
   S.sugs = {};
   S.read = null;
   S.filter = "all";
-  S.written = info.written;
-  S.writtenFresh = info.written.length > 0;
+  clearTimeout(S.saveTimer);
+  S.dirty = false; // the page now shows the decisions as the server has them
+  setWritten(info, S.changes);
   if (S.run && S.run.last && S.run.last.done) S.run = null;
   show("desk");
   showReadProgress();
@@ -1508,11 +1539,45 @@ async function attachRun() {
 const sheetBody = () => $("#sheet-body");
 $("#sheet-close").addEventListener("click", () => $("#sheet").close());
 
+/** What the server says about the manifests the desk wrote: which, and whether they are what a Write would leave now.
+ *  `asked`: askedNow() when the question went out; after a change since, the answer is about older decisions. */
+function setWritten(r, asked = askedNow()) {
+  S.written = r.written;
+  S.oldDesk = r.written_fresh === undefined; // a desk started before this page's code: it cannot tell
+  if (S.oldDesk) {
+    S.writtenFresh = false;
+    S.stale = null;
+    S.blocked = "";
+    toast("This desk was started before an update, so it cannot tell whether the files on disk are up to date. Close the desk (top right), then start it again.", true, true);
+  } else if (asked === S.changes && !S.dirty) { // the answer is about decisions the page still shows, all of them saved
+    S.writtenFresh = r.written_fresh;
+    S.stale = r.stale;
+    S.blocked = r.blocked || "";
+  }
+}
+
+/** Only problems in the decisions keep Write from being done: nothing on disk is out of date. */
+function onlyBlocked() {
+  return !S.oldDesk && !!S.stale && !Object.keys(S.stale).length && !!S.blocked;
+}
+
+/** Why step 4 is not done, as plain text: the step bar and the Run sheet say the same. */
+function whyNotWritten() {
+  if (S.oldDesk) return "This desk was started before an update, so it cannot tell whether the files on disk are up to date: close it (top right) and start it again.";
+  if (S.stale === null) return "You changed something since the last Write, so the files on disk may be out of date.";
+  const why = [Object.keys(S.stale).length ? "Some manifests or PDFs on disk are not what a Write would leave now." : "", S.blocked].filter(Boolean).join(" ");
+  return why || "The files on disk are not what a Write would leave now.";
+}
+
 $("#btn-write").addEventListener("click", async () => {
-  $("#sheet").showModal();
+  if (!$("#sheet").open) $("#sheet").showModal(); // also opened from the Run sheet ("Write again…")
   $("#sheet-title").textContent = "Write PDFs and manifests";
   sheetBody().innerHTML = `<p class="muted">Checking every page…</p>`;
   await save();
+  if (S.dirty) { // the server has only the decisions saved before: a Write would leave the latest change out
+    sheetBody().innerHTML = `<p class="error">Your latest change is not saved, so a Write would leave it out (${esc($("#saved").textContent)}). Undo or fix that change, then Write again.</p>`;
+    return;
+  }
   try {
     const plan = await api("POST", "/api/plan");
     showPlan(plan, true);
@@ -1560,11 +1625,16 @@ $("#sheet").addEventListener("click", async (e) => {
     e.target.disabled = true;
     sheetBody().insertAdjacentHTML("beforeend", `<p class="muted" id="writing">Writing… every page is rendered at full size, so a big folder takes a minute.</p>`);
     try {
+      await save(); // a change made since the plan was shown is written too
+      if (S.dirty) {
+        $("#writing").outerHTML = `<p class="error">Your latest change is not saved, so a Write would leave it out (${esc($("#saved").textContent)}). Undo or fix that change, then Write again.</p>`;
+        return;
+      }
+      const asked = askedNow();
       const r = await api("POST", "/api/write");
       if (!r.results.length) return showPlan(r.plan, true);
       showResults(r);
-      S.written = r.written;
-      S.writtenFresh = true;
+      setWritten(r, asked); // a change made while it wrote is not in the files: Write stays to do
       updateSteps();
       // Subjects and exams now live in the manifests: reload them.
       S.manifests = {};
@@ -1576,6 +1646,7 @@ $("#sheet").addEventListener("click", async (e) => {
   const run = e.target.closest("[data-run]");
   if (run) startRun(run.dataset.run);
   if (e.target.closest("[data-stop-run]")) stopRun();
+  if (e.target.closest("[data-write-again]")) $("#btn-write").click();
 });
 
 function showResults(r) {
@@ -1590,8 +1661,11 @@ function showResults(r) {
 }
 
 async function startRun(manifest) {
+  if (S.checking) await S.checking; // the Run sheet asked the server again when it opened
   const busy = S.run && !(S.run.last && S.run.last.done);
-  if (!(await ask(busy ? "Run it after the current run?" : "Run the pipeline?", `On ${manifest}. It calls the model with the API key in .env: about 4 calls per page. Answers already received are cached, so only new pages cost calls.${busy ? " It waits until the runs before it have ended; Stop drops it." : ""}`, busy ? "Add to the queue" : "Run it"))) return;
+  const behind = S.oldDesk || S.writtenFresh ? "" : S.stale ? S.stale[manifest] || "" : "you changed something since the last Write"; // as the server last said
+  const why = S.oldDesk ? ` ${whyNotWritten()}` : behind ? ` Its files on disk ${S.stale ? "are" : "may be"} out of date: ${behind}. The pipeline reads them as they are, so write again first unless you mean to.` : "";
+  if (!(await ask(busy ? "Run it after the current run?" : "Run the pipeline?", `On ${manifest}.${why} It calls the model with the API key in .env: about 4 calls per page. Answers already received are cached, so only new pages cost calls.${busy ? " It waits until the runs before it have ended; Stop drops it." : ""}`, busy ? "Add to the queue" : "Run it"))) return;
   let r;
   try {
     r = await api("POST", "/api/run", { manifest });
@@ -1662,9 +1736,37 @@ async function stopRun() {
 function showRunSheet() {
   if (!$("#sheet").open) $("#sheet").showModal();
   $("#sheet-title").textContent = "Run the pipeline";
+  drawRunSheet();
+  // A manifest or PDF may have changed on disk since the server last checked: ask again, and draw the sheet again if that changes it.
+  // A change not saved yet is saved first; one that cannot be saved leaves Write to do (the step bar says why).
+  const seen = runSheetKey();
+  const p = (async () => {
+    await save();
+    const asked = askedNow();
+    if (asked < 0) return;
+    const r = await api("GET", "/api/written");
+    setWritten(r, asked);
+    updateSteps();
+    if ($("#sheet").open && $("#sheet-title").textContent === "Run the pipeline" && runSheetKey() !== seen) drawRunSheet();
+  })().catch(() => {}).finally(() => { if (S.checking === p) S.checking = null; }); // a desk started before this check has said so already
+  S.checking = p;
+}
+
+function runSheetKey() {
+  return JSON.stringify([S.written, S.writtenFresh, S.stale, S.blocked, S.oldDesk]);
+}
+
+function drawRunSheet() {
+  const old = !S.writtenFresh; // the pipeline would run on manifests and PDFs that are not what the decisions say now
+  const elsewhere = S.stale ? Object.entries(S.stale).filter(([m]) => !S.written.includes(m)) : []; // a semester not written yet
+  const why = esc(whyNotWritten()) + (elsewhere.length ? ` Also ${elsewhere.map(([m, w]) => `<code>${esc(m)}</code>: ${esc(w)}`).join("; ")}.` : "");
   sheetBody().innerHTML = S.written.length
-    ? `<p class="muted">The pipeline reads the PDFs of a manifest and builds the pack the site shows. It calls the model with the API key in <code>.env</code>: about 4 calls per page; answers already received are cached in <code>data/work/cache</code>, so running again is cheap. Runs go one at a time: Run pressed during a run waits its turn, so several semesters can be left to run one after another.</p>
-      ${S.written.map((m) => `<div class="target row"><code>${esc(m)}</code><span class="grow"></span><button type="button" class="primary small" data-run="${esc(m)}">Run the pipeline</button></div>`).join("")}<div id="run"></div>`
+    ? `${old ? `<div class="row stale"><p class="warn grow">${why}${S.oldDesk ? "" : " The pipeline reads the manifests and PDFs as they are on disk, so write again first."}</p>${S.oldDesk ? "" : `<button type="button" class="primary" data-write-again>Write again…</button>`}</div>` : ""}
+      <p class="muted">The pipeline reads the PDFs of a manifest and builds the pack the site shows. It calls the model with the API key in <code>.env</code>: about 4 calls per page; answers already received are cached in <code>data/work/cache</code>, so running again is cheap. Runs go one at a time: Run pressed during a run waits its turn, so several semesters can be left to run one after another.</p>
+      ${S.written.map((m) => {
+        const why = S.stale ? S.stale[m] : "", behind = S.stale ? !!why : old; // as the server last checked; after a change since, any of them may be
+        return `<div class="target row"><code>${esc(m)}</code>${why ? ` <span class="warn small">${esc(why)}</span>` : ""}<span class="grow"></span><button type="button" class="${behind ? "" : "primary "}small" data-run="${esc(m)}">${behind ? "Run as it is on disk" : "Run the pipeline"}</button></div>`;
+      }).join("")}<div id="run"></div>`
     : `<p class="muted">Nothing is written yet: write the PDFs and manifests first (step 4).</p>${S.run ? `<div id="run"></div>` : ""}`;
   renderRun();
 }
