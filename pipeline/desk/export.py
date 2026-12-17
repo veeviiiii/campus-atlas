@@ -27,10 +27,12 @@ carries an id the desk keeps, so two desks with one name keep their notes apart.
 write gets _2, _3 (the desk never adds pages to a PDF it did not make).
 
 Each file entry the desk writes carries that id too (`# made by the intake desk from "papers" (note 1a2b3c4d)`).
-An entry with another desk's id is that desk's, whatever this desk's record says: a name of its own freed by
-hand that another folder then took, or a PDF with the same bytes as its own (the same photo filed twice). An
-entry with its own id is its own, and so is its PDF, which is drawn again if it was replaced by hand. Only
-an entry with no id (written by hand, or by a desk older than ids) goes by the record and the PDF it wrote.
+Under a name in this desk's record, an entry with another desk's id is that desk's: a name of its own freed by
+hand that another folder then took, or a PDF with the same bytes as its own (the same photo filed twice). One
+with its own id is its own, and so is its PDF, which is drawn again if it was replaced by hand. An entry with no
+id (written by hand, or by a desk older than ids), and every entry of a record with no id (left by a desk older
+than ids, or restored from an older backup), goes by the record and the PDF it wrote, and the next Write gives
+it the id. An entry under a name the record does not have is another's, whatever its id (renamed by hand, say).
 
 The pipeline reads the manifests and PDFs on disk, never the decisions. So the desk shows Write as done
 only while those are what a Write would leave now (freshness): a change made since, on the desk or
@@ -64,6 +66,7 @@ from pipeline.manifest import papers as manifest_papers
 
 KIND_NAMES = {"mst1": "MST-1", "mst2": "MST-2", "mst3": "MST-3", "end": "End Sem"}
 OLDER_DESK = "written by an older desk: write once more, so the desk can tell from now on"
+NO_ID = "its entries in the manifest have no id of this desk (an older desk wrote them, or a hand edit took it away): write once more"
 SUBJECT_ID = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
 
 
@@ -271,7 +274,8 @@ def made_by(desk_name: str, note: str) -> str:
     return f'made by the intake desk from "{desk_name}" (note {note})'
 
 
-MADE_BY = re.compile(r'#\s*made by the intake desk from ".*" \(note (\w+)\)\s*$')
+# Read wherever it is on the line and whatever its case or quotes, so a note added by hand does not hide it.
+MADE_BY = re.compile(r"#\s*made by the intake desk from .*?\(note ([0-9a-f]{8})\)", re.I)
 
 
 def writers(lines: list[str], files: set[str]) -> dict[str, str]:
@@ -282,7 +286,7 @@ def writers(lines: list[str], files: set[str]) -> dict[str, str]:
     for name in files:
         span = _item(lines, *section, "file", name)
         hit = MADE_BY.search(lines[span[0]]) if span else None
-        out[name] = hit[1] if hit else ""
+        out[name] = hit[1].lower() if hit else ""
     return out
 
 
@@ -510,16 +514,19 @@ def _fill(t: Target, desk: Desk, plan: Plan, desk_name: str) -> None:
     # listed under the name, or an exam or subject that another desk's paper uses and none of this desk's.
     claimed = {n: set(t.before.get(k) or []) for n, k in (("files", "claimed"), ("exams", "claimed_exams"), ("subjects", "claimed_subjects"))}
     marks, listed = t.before.get("pdfs") or {}, {str(f.get("file")) for f in m.get("files") or []}
-    # A file entry the desk writes carries its id (made_by). One with another desk's id is that desk's, whatever
-    # this desk's record says: a name of its own freed by hand that another folder took, or a PDF with the same
-    # bytes as its own. One with this desk's id is its own, its PDF too, even replaced by hand (drawn again).
-    # Only an entry with no id (written by hand, or by a desk older than ids) goes by the record, and a name
-    # the record only claims by the PDF the desk wrote.
+    # A file entry the desk writes carries its id (made_by). Under a name in the record, one with another desk's
+    # id is that desk's: a name of its own freed by hand that another folder took, or a PDF with the same bytes
+    # as its own. One with this desk's id is its own, its PDF too, even replaced by hand (drawn again). An entry
+    # with no id (written by hand, or by a desk older than ids) goes by the record, and a name the record only
+    # claims by the PDF the desk wrote. So does every entry of a record with no id (left by a desk older than
+    # ids, or restored from an older backup): it cannot tell its own id from another's, and its next Write
+    # gives its entries the new one.
+    known = t.before.get("note") or ""
     writer = writers(lines, listed)
-    lost = {x for x in t.before["files"] if writer.get(x) and writer[x] != t.note}
+    lost = {x for x in t.before["files"] if known and writer.get(x) and writer[x] != known}
     lost |= {x for x in claimed["files"] if x in listed and not writer[x] and not ((folder / x).is_file() and same_pdf(folder / x, marks.get(x)))}
     files = [x for x in t.before["files"] if x not in lost]
-    t.unmarked = [x for x in files if x in listed and not writer[x]]
+    t.unmarked = [x for x in files if x in listed and (not known or writer[x] != known)]
     foreign_files = [f for f in m.get("files") or [] if f.get("file") not in files]
     own_files = [f for f in m.get("files") or [] if f.get("file") in files]
     shared_exams, my_exams = ({str(f.get("exam")) for f in fs} for fs in (foreign_files, own_files))
@@ -537,7 +544,11 @@ def _fill(t: Target, desk: Desk, plan: Plan, desk_name: str) -> None:
     t.before = {**t.before, "files": files, "exams": [x for x in before["exams"] if x not in shared_exams],
                 "subjects": [x for x in before["subjects"] if x not in shared_subjects]}
     existing = [e for e in m.get("exams") or [] if str(e.get("id")) not in t.before["exams"]]
-    own = [e for e in m.get("exams") or [] if str(e.get("id")) in own_ids]
+    # A no-year exam of its own that only another desk's papers use now is never reused for its papers: two
+    # no-year papers of different folders are never one sitting. (Its own paper and exam deleted by hand, the
+    # other folder made the same id again.) It stays handed, so the desk takes it back once none uses it.
+    own = [e for e in m.get("exams") or [] if str(e.get("id")) in own_ids
+           and not (is_undated(str(e.get("id"))) and str(e.get("id")) in shared_exams and str(e.get("id")) not in my_exams)]
     existing_ids = {str(e.get("id")) for e in existing}
     order = sorted((sk for sk in t.groups if not is_slot(sk[0])), key=lambda sk: (sk[0], -EXAM_KINDS.index(sk[1])), reverse=True)  # newest session first, MST-1 first
     order += sorted((sk for sk in t.groups if is_slot(sk[0])), key=lambda sk: (EXAM_KINDS.index(sk[1]), slot_number(sk[0])))  # then no year
@@ -797,8 +808,8 @@ def freshness(folder: Path, desk: Desk, sources: list[Source], only: str = "") -
             stale[t.rel] = "not written yet"
         elif done.get("unfinished"):
             stale[t.rel] = "a Write of it stopped before the end: write again"
-        elif t.unmarked:  # entries with no id (made_by): the manifest is not what a Write would leave either
-            stale[t.rel] = OLDER_DESK
+        elif t.unmarked:  # entries with no id of this desk (made_by): the manifest is not what a Write would leave either
+            stale[t.rel] = NO_ID
         elif manifest_text(t, desk_name) != t.text:
             stale[t.rel] = "the manifest is not what the pages say now"
         elif missing := [f["file"] for f in t.files if not (t.path.parent / f["file"]).is_file()]:
