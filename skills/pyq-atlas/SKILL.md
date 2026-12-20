@@ -1,8 +1,8 @@
 ---
 name: pyq-atlas
-description: Turns past exam papers (scanned PDFs or phone photos) and an optional syllabus into a Campus Atlas college pack using an open-weight vision model (Gemma 4). Extracts every question, checks it, groups questions into units and topics, finds questions repeated across exams and flags blind spots. Use when someone wants to analyse previous-year question papers (PYQs) for a college course, find what their university repeats, or add their college to Campus Atlas.
+description: Turns past exam papers (scanned PDFs or phone photos) and an optional syllabus into a Campus Atlas college pack using a vision model (Gemini Flash-Lite on the free Gemini API, or open-weight Gemma 4). Extracts every question, checks it, groups questions into units and topics, finds questions repeated across exams and flags blind spots. Use when someone wants to analyse previous-year question papers (PYQs) for a college course, find what their university repeats, or add their college to Campus Atlas.
 license: Apache-2.0
-compatibility: Needs Python 3.11+, a clone of the campus-atlas repository, and either a Gemini API key (to call Gemma 4) or any OpenAI-compatible endpoint serving an open-weight vision model, such as Ollama.
+compatibility: Needs Python 3.11+, a clone of the campus-atlas repository, and either a Gemini API key (Gemini Flash-Lite or Gemma 4) or any OpenAI-compatible endpoint serving a vision model, such as Ollama.
 metadata:
   author: campus-atlas
   version: "1.1"
@@ -38,8 +38,9 @@ with the error, and anything it cannot verify goes to an "unsure" list. Nothing 
    .venv/Scripts/python -m pip install -r pipeline/requirements.txt   # macOS/Linux: .venv/bin/python
    cp .env.example .env
    ```
-   In `.env` set either `MODEL_PROVIDER=gemini` with `GEMINI_API_KEY` and `MODEL_ID` (a Gemma 4 id
-   from the Google AI Studio model list), or `MODEL_PROVIDER=openai_compatible` with
+   In `.env` set either `MODEL_PROVIDER=gemini` with `GEMINI_API_KEY` and `MODEL_ID` (an id from the
+   Google AI Studio model list: `gemini-3.1-flash-lite`, free while billing is off, about 500 requests
+   a day; or a Gemma 4 id for open weights), or `MODEL_PROVIDER=openai_compatible` with
    `OPENAI_BASE_URL` / `OPENAI_MODEL` (e.g. Ollama at `http://localhost:11434/v1`, `gemma4:e4b`).
 2. **Put the papers** in `data/raw/<college-id>/<course-id>/sem<N>/` and write `manifest.yaml` there.
    Another year of the same course goes in the same folder and manifest (exam ids like `mst1-2024-25`),
@@ -79,11 +80,13 @@ with the error, and anything it cannot verify goes to an "unsure" list. Nothing 
 - **Unreliable course codes:** subjects are matched by name plus the manifest's alias table, never by code.
 - **Old syllabus:** only ever a hint for naming units. The pack says which syllabus batch was used,
   and the website labels it as old.
-- **API errors (500 / 503 / 504):** calls are retried with back-off and fall back to
+- **API errors (408 / 500 / 503 / 504):** calls are retried with back-off and fall back to
   `FALLBACK_MODEL_ID` if set; while `MODEL_ID` keeps failing, the next calls ask the fallback first for
-  a few minutes. With `BACKUP_BASE_URL`, `BACKUP_API_KEY` and `BACKUP_MODEL_ID` set (any OpenAI-style
+  a few minutes. A 429 per-minute limit is waited out as the API asks; a "per day limit exceeded" answer
+  skips that model until its quota comes back. With `BACKUP_BASE_URL`, `BACKUP_API_KEY` and `BACKUP_MODEL_ID` set (any OpenAI-style
   endpoint, e.g. Gemma 4 26B on Cloudflare Workers AI), a call both models refuse goes to that backup;
-  it waits until 00:00 UTC once its free daily allowance is used up. The quick checks (orientation, header, bleed-through) ask the lighter model first
-  (`LIGHT_MODEL_ID`, `FALLBACK_MODEL_ID` unless set), with `MODEL_ID` behind it. A call that still fails goes to "unsure"; run again later and only the
+  it waits until 00:00 UTC once its free daily allowance is used up. The quick checks (orientation, header, bleed-through) ask `LIGHT_MODEL_ID` first
+  (`FALLBACK_MODEL_ID` unless set; set it to `MODEL_ID` to use the best reader for everything), with
+  `MODEL_ID` behind it. A call that still fails goes to "unsure"; run again later and only the
   missing answers are requested.
 - **Handwritten ticks and renumbering:** ignored. Questions are matched by text, never by number.

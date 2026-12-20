@@ -194,9 +194,9 @@ course takes the course and semester of the page before it.
   set it). A page the model could not read says why.
 - It needs `GEMINI_API_KEY` in `.env` (everything else works without it). It uses `DESK_MODEL_ID` from
   `.env` when set, otherwise `MODEL_ID`. Reading a header is a small job, so a fast model does it well:
-  a Gemini Flash id from the AI Studio model list, such as `gemini-3.5-flash` (not open weights; check
-  its price and free limits), or `gemma-4-26b-a4b-it`. When it is busy the desk falls back to
-  `FALLBACK_MODEL_ID`. The questions on the site are always copied by `MODEL_ID` (Gemma) when the
+  a Gemini Flash id from the AI Studio model list, such as `gemini-3.5-flash` (free tier: 20 requests a
+  day), or `gemini-3.1-flash-lite`. When it is busy, or its quota for the day is used up, the desk falls
+  back to `FALLBACK_MODEL_ID`. The questions on the site are always copied by `MODEL_ID` when the
   pipeline builds the pack.
 - Pages are sent as they are: black out names first if you don't want them sent.
 
@@ -394,14 +394,21 @@ prints the next command.
   - the pack: `packs/<school>/<course>-sem<N>.json`
   - the page photos: `packs/<school>/pages/*.jpg`
   - the run report: `runs/<date-time>/report.md`
-- **API use:** about 4 model answers per page (the quick checks of a page's header and of bleed-through
-  go to the lighter `LIGHT_MODEL_ID`, `FALLBACK_MODEL_ID` unless set; the questions are read and grouped
-  by `MODEL_ID`; pages the intake desk made are already upright, so nobody asks which way they face),
-  plus the tries that fail when the API is busy, on the Gemini API key in `.env`. With a backup set in `.env`
-  (`BACKUP_*`, see `.env.example`: Gemma 4 26B on Cloudflare Workers AI's free plan), a call both Gemini
-  models refuse goes there instead. A big batch can hit its rate or daily limits. Just run the same command
-  again later: every answer already received is saved in `data/work/cache`, so only the missing ones
-  are asked again.
+- **API use:** about 4 model answers per page (the questions are read and grouped by `MODEL_ID`,
+  Gemini 3.1 Flash-Lite; the quick checks of a page's header and of bleed-through go to `LIGHT_MODEL_ID`,
+  set to the same model; pages the intake desk made are already upright, so nobody asks which way they face),
+  plus the tries that fail when the API is busy, on the Gemini API key in `.env` (free while billing is off
+  on its Google project). A per-minute limit is waited out; once a model's free quota for the day is used
+  up (about 500 requests a day each), the log says so and `FALLBACK_MODEL_ID` (Gemini 3.5 Flash-Lite, its
+  own quota) takes its calls until the quota comes back at midnight Pacific time. With a backup
+  set in `.env` (`BACKUP_*`, see `.env.example`: Gemma 4 26B on Cloudflare Workers AI's free plan), a call
+  both Gemini API models refuse goes there instead. If every model is used up, run the same command again
+  later: every answer already received is saved in `data/work/cache`, so only the missing ones are asked
+  again.
+- **Papers already checked by hand** (the published M.Tech AI&DS semesters) name their models in their
+  manifest (`models:` with `MODEL_ID`, `FALLBACK_MODEL_ID`, `LIGHT_MODEL_ID`): they were read by Gemma 4,
+  and built again they keep the cached answers the checks were made on. Leave that block out of a new
+  manifest.
 - Re-running after fixing the manifest is cheap for the same reason.
 
 ## 8. Check the result
