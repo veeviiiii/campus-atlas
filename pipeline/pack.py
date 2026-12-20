@@ -271,6 +271,8 @@ def build_pack(manifest_path: Path, workers: int = 4) -> Path:
             "fallback_model": p.fallback or None,
             # the quick checks (page orientation, header, bleed-through) ask this model first, MODEL_ID behind it
             "light_model": None if light_provider() is p else light_provider().model,
+            # asked after both Gemini models (BACKUP_MODEL_ID, on another service); only when one is set
+            **({"backup_model": p.backup.model} if p.backup else {}),
             "embedding_model": "all-MiniLM-L6-v2",
             "dropped_bleed_through": dropped,
             "manifest_disagreements": disagreements,

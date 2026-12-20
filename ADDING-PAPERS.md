@@ -397,7 +397,9 @@ prints the next command.
 - **API use:** about 4 model answers per page (the quick checks of a page's header and of bleed-through
   go to the lighter `LIGHT_MODEL_ID`, `FALLBACK_MODEL_ID` unless set; the questions are read and grouped
   by `MODEL_ID`; pages the intake desk made are already upright, so nobody asks which way they face),
-  plus the tries that fail when the API is busy, on the Gemini API key in `.env`. A big batch can hit its rate or daily limits. Just run the same command
+  plus the tries that fail when the API is busy, on the Gemini API key in `.env`. With a backup set in `.env`
+  (`BACKUP_*`, see `.env.example`: Gemma 4 26B on Cloudflare Workers AI's free plan), a call both Gemini
+  models refuse goes there instead. A big batch can hit its rate or daily limits. Just run the same command
   again later: every answer already received is saved in `data/work/cache`, so only the missing ones
   are asked again.
 - Re-running after fixing the manifest is cheap for the same reason.
@@ -502,7 +504,8 @@ Course list too. Without a catalogue entry the pack still works and shows under 
 | Message | What to do |
 |---|---|
 | `MODEL_ID is not set` / `GEMINI_API_KEY` | `.env` is missing or empty: copy `.env.example` to `.env` and fill it in. |
-| `429`, `RESOURCE_EXHAUSTED`, `503` | API limit or overload. The pipeline retries; if it gives up, run the same command later. When `MODEL_ID` keeps answering 503, the log says `keeps failing: asking <FALLBACK_MODEL_ID> first for the next 2 min` (longer if it keeps failing): the run goes on with the fallback and asks `MODEL_ID` again after that. |
+| `429`, `RESOURCE_EXHAUSTED`, `503` | API limit or overload. The pipeline retries; if it gives up, run the same command later. When `MODEL_ID` keeps answering 503, the log says `keeps failing: asking <FALLBACK_MODEL_ID> first for the next 2 min` (longer if it keeps failing): the run goes on with the fallback and asks `MODEL_ID` again after that. If both keep answering 503 for days, set the free backup in `.env` (`BACKUP_*`, see `.env.example`): the calls both refuse go to Gemma 4 on Cloudflare. |
+| `free allowance for today is used up; not asked again before 05:30` | The backup's free daily allowance is spent. The run goes on with the two Gemini models; run again after that time for the calls that still failed. |
 | `exam id ...: use mst1 / mst2 / mst3 / end ...` | An exam id does not match its session; see step 5. |
 | A question's text or marks are wrong on the site | Do not edit the pack by hand (the next run overwrites it). Add the fix to `corrections.yaml` next to the manifest with `status: confirmed` ([format](skills/pyq-atlas/references/manifest.md)), then run `build_pack ... --stage pack`. If the photo itself is unreadable: retake it, replace the PDF, run again. |
 | A page is upside down on the site | Add `rotation: 180` to that page in the manifest and run again. |

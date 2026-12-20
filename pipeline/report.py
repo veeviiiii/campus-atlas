@@ -45,12 +45,17 @@ class RunReport:
         n_questions = sum(x["questions"] for x in self.papers)
 
         data = {f.name: getattr(self, f.name) for f in fields(self) if not f.name.startswith("_")}
-        data["model"] = {"provider": p.name, "model": p.model}
+        data["model"] = {"provider": p.name, "model": p.model, "backup": p.backup.model if p.backup else None}
         data["calls"] = calls
         (run_dir / "report.json").write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
 
         L = [f"# Run report {self.started}", ""]
-        L += [f"- Model: `{p.model}` via `{p.name}`", f"- Subjects: {', '.join(self.subjects)}", ""]
+        L += [f"- Model: `{p.model}` via `{p.name}`"]
+        if p.backup:
+            L += [f"- Backup: `{p.backup.model}` via `{p.backup.where or p.backup.name}`"]
+        if calls["answers_by_model"]:
+            L += ["- Answers by model (cached included): " + ", ".join(f"`{m}` {n}" for m, n in calls["answers_by_model"].items())]
+        L += [f"- Subjects: {', '.join(self.subjects)}", ""]
         L += ["## Summary", "", "| Pages | Papers | Questions kept | Dropped (bleed-through) | Unsure | Retries | Model calls (live / cached / failed) |", "|---|---|---|---|---|---|---|"]
         L += [f"| {len(self.pages)} | {len(self.papers)} | {n_questions} | {len(self.dropped)} | {len(self.unsure)} | {len(self.retries)} | {calls['live_calls']} / {calls['cached_calls']} / {calls['failed_calls']} |", ""]
 

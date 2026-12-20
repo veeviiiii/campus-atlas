@@ -13,6 +13,12 @@ two tries per call before the fallback is asked. When REST_AFTER of its tries in
 calls that follow ask the fallback first for REST_S seconds (twice as long each time it keeps failing,
 up to MAX_REST_S), so a model that is down does not hold up every call; its next answer ends that.
 
+A backup on another service (BACKUP_BASE_URL, BACKUP_API_KEY, BACKUP_MODEL_ID: any OpenAI-style endpoint,
+such as Gemma 4 on Cloudflare Workers AI's free plan) is asked after both: then the fallback too gets two
+tries and rests when it keeps failing, and the backup gets the full six. When the backup says its free
+allowance for the day is used up (USED_UP), it is not asked again until 00:00 UTC. The intake desk never
+uses it. Answers are cached per service and model, so a Gemini answer is read before a backup's.
+
 The quick checks (which way a page faces, its printed header, bleed-through: LIGHT_STEPS) ask the
 lighter model first: LIGHT_MODEL_ID, or FALLBACK_MODEL_ID when that is not set, with MODEL_ID behind it,
 and give up on a try sooner (LIGHT_TIMEOUT_S). Setting LIGHT_MODEL_ID to MODEL_ID asks MODEL_ID for
@@ -31,6 +37,7 @@ import threading
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
+from urllib.parse import urlparse
 
 from dotenv import load_dotenv
 from PIL import Image
@@ -42,8 +49,8 @@ load_dotenv(ROOT / ".env")
 
 CACHE_DIR = ROOT / "data" / "work" / "cache"
 MAX_IMAGE_SIDE = 2048  # pages are rendered at 200 dpi; downscale only for transport
-MAX_ATTEMPTS = 6  # per model
-PRIMARY_ATTEMPTS_WITH_FALLBACK = 2
+MAX_ATTEMPTS = 6  # for the last model there is to ask
+PRIMARY_ATTEMPTS_WITH_FALLBACK = 2  # for a model with another behind it
 REST_AFTER = 4  # tries of MODEL_ID that failed in a row (two calls' worth, over all calls) before it rests
 REST_S, MAX_REST_S = 120, 600  # how long the calls that follow then ask the fallback first
 RETRY_TEMPERATURE = 0.5  # at temperature 0 a prompt that sends the model into endless thinking does so every time
@@ -53,6 +60,10 @@ LIGHT_TIMEOUT_S = 180  # a quick check answers in 10-60 s (the 31B's page reads:
 # that hangs gives way to the other model after 3 min, not 10
 LIGHT_STEPS = ("orient", "header", "contamination")  # asked of light_provider(); recorded in the pack
 RETRYABLE = ("429", "500", "502", "503", "504", "RESOURCE_EXHAUSTED", "UNAVAILABLE", "INTERNAL", "timeout", "Timeout", "Connect", "RemoteProtocolError")  # ConnectError, ConnectionError; a stream cut off
+# Cloudflare Workers AI, error 3036 (HTTP 429): "You have used up your daily free allocation of 10,000 neurons."
+# Retrying cannot help before the allowance comes back at 00:00 UTC.
+USED_UP = ("daily free allocation", "3036")
+BACKUP_MAX_TOKENS = 32768  # Gemma 4 thinks before it answers; an endpoint's own default can cut a paper's questions short
 
 
 def log(msg: str) -> None:
@@ -124,47 +135,69 @@ class Provider:
     name = "base"
     model = ""
     fallback = ""  # optional second open-weight model, used only when `model` keeps failing
+    backup: "Provider | None" = None  # a model on another service, asked after these two (see backup_provider)
     cached_first: tuple[str, ...] = ()  # models whose cached answers are read before `model`'s (see light_provider)
+    used_up_until = 0.0  # time.time() until which this service's free allowance is spent (USED_UP)
+    where = ""  # the host it is reached at, for the run report
     _lock = threading.Lock()  # the pipeline's calls run in several threads at once
-    _failures = 0  # tries of `model` that failed in a row, over all calls
-    _rest_until = 0.0  # time.monotonic() until which `fallback` is asked first: `model` kept failing
-    _rest_s = REST_S  # how long the next rest lasts
 
     def _generate(self, prompt: str, images: list[bytes], model: str, temperature: float) -> str:
         raise NotImplementedError
 
-    def _models(self) -> list[str]:
-        """The models to ask, in order: `model` then `fallback`, the other way round while `model` rests."""
-        models = list(dict.fromkeys(m for m in (self.model, self.fallback) if m))
-        with self._lock:
-            resting = len(models) > 1 and time.monotonic() < self._rest_until
-        return models[::-1] if resting else models
+    def _slots(self) -> list[tuple["Provider", str]]:
+        """Every model there is to ask, in the order set in .env, each with the service that serves it: `model`,
+        `fallback`, then the backup (left out while its free allowance is used up)."""
+        slots: list[tuple[Provider, str]] = [(self, m) for m in dict.fromkeys(m for m in (self.model, self.fallback) if m)]
+        b = self.backup
+        if b and b.model and time.time() >= b.used_up_until:
+            slots.append((b, b.model))
+        return slots
 
-    def _failed(self) -> None:
-        """A try of `model` failed. REST_AFTER in a row: ask the fallback first for a while (longer each time)."""
+    def _state(self, model: str) -> dict:
+        """How one of this service's models has been doing (call with the lock held): its failed tries in a
+        row over all calls, the time.monotonic() until which it rests, and how long its next rest lasts."""
+        return self.__dict__.setdefault("_states", {}).setdefault(model, {"failures": 0, "until": 0.0, "rest_s": REST_S})
+
+    def _order(self, slots: list[tuple["Provider", str]]) -> list[tuple["Provider", str]]:
+        """The models to ask, in order: as set in .env, but one that rests (it kept failing) after the others.
+        The last one never rests: there is no one behind it."""
         with self._lock:
             now = time.monotonic()
-            self._failures += 1
-            if self._failures < REST_AFTER or now < self._rest_until:  # or another call already sent it to rest
-                return
-            self._failures, self._rest_until, minutes = 0, now + self._rest_s, self._rest_s / 60
-            self._rest_s = min(MAX_REST_S, self._rest_s * 2)
-        log(f"    {self.model} keeps failing: asking {self.fallback} first for the next {minutes:g} min")
+            resting = [s for s in slots[:-1] if now < self._state(s[1])["until"]]
+        return [s for s in slots if s not in resting] + resting
 
-    def _answered(self) -> None:
-        """`model` answered: it is asked first again."""
+    def _failed(self, model: str, slots: list[tuple["Provider", str]]) -> None:
+        """A try of `model` (not the last there is) failed. REST_AFTER in a row: ask the others first for a
+        while (longer each time)."""
         with self._lock:
-            rested = self._rest_s != REST_S
-            self._failures, self._rest_until, self._rest_s = 0, 0.0, REST_S
-        if rested:
-            log(f"    {self.model} answers again: asking it first")
+            now, st = time.monotonic(), self._state(model)
+            st["failures"] += 1
+            if st["failures"] < REST_AFTER or now < st["until"]:  # or another call already sent it to rest
+                return
+            st["failures"], st["until"], minutes = 0, now + st["rest_s"], st["rest_s"] / 60
+            st["rest_s"] = min(MAX_REST_S, st["rest_s"] * 2)
+            others = [m for svc, m in slots if m != model and not (svc is self and now < self._state(m)["until"])]
+        log(f"    {model} keeps failing: asking {(others or ['the others'])[0]} first for the next {minutes:g} min")
 
-    def _cache_files(self, prompt: str, imgs: list[bytes]) -> dict[str, Path]:
-        """Where each model's answer to this prompt and these images is cached, in the order they are read."""
+    def _answered(self, model: str) -> None:
+        """`model` answered: it is asked in its place again."""
+        with self._lock:
+            st = self._state(model)
+            rested = st["rest_s"] != REST_S
+            st["failures"], st["until"], st["rest_s"] = 0, 0.0, REST_S
+        if rested:
+            log(f"    {model} answers again: asking it in its place")
+
+    def _cache_files(self, prompt: str, imgs: list[bytes]) -> dict[tuple[str, str], Path]:
+        """Where each model's answer to this prompt and these images is cached, by (service, model), in the
+        order they are read."""
         img_digest = b"".join(hashlib.sha256(b).digest() for b in imgs)
+        named = [(self.name, m) for m in (*self.cached_first, self.model, self.fallback) if m]
+        if self.backup and self.backup.model:
+            named.append((self.backup.name, self.backup.model))
         return {
-            m: CACHE_DIR / f"{hashlib.sha256(json.dumps([self.name, m, prompt]).encode() + img_digest).hexdigest()}.json"
-            for m in dict.fromkeys((*self.cached_first, self.model, self.fallback)) if m
+            (svc, m): CACHE_DIR / f"{hashlib.sha256(json.dumps([svc, m, prompt]).encode() + img_digest).hexdigest()}.json"
+            for svc, m in dict.fromkeys(named)
         }
 
     def is_cached(self, prompt: str, images: list[Path | Image.Image] | None = None) -> bool:
@@ -178,45 +211,51 @@ class Provider:
         """
         imgs = [_image_bytes(i) for i in images or []]
         cache_files = self._cache_files(prompt, imgs)
-        models = list(cache_files)
         # Any model's cached answer first, so re-runs are repeatable and need no live call.
-        for model in models:
+        for (_, model), cache_file in cache_files.items():
             try:
-                text = json.loads(cache_files[model].read_text(encoding="utf-8"))["text"]
+                text = json.loads(cache_file.read_text(encoding="utf-8"))["text"]
             except OSError:  # not there; or, on Windows, being moved into place by another thread this instant
                 continue
             except (ValueError, KeyError, TypeError):  # cut short by a run stopped while writing it (before writes were whole)
-                log(f"    [{step}] cached answer {cache_files[model].name} is damaged: skipped")
+                log(f"    [{step}] cached answer {cache_file.name} is damaged: skipped")
                 continue
             CALLS.records.append(CallRecord(step, model, 0.0, cached=True, ok=True))
             return text
 
         last_err = ""
-        order = self._models()
-        for model in order:
-            cache_file = cache_files[model]
-            # With a fallback available, give up on the primary sooner (it is often overloaded).
-            attempts = PRIMARY_ATTEMPTS_WITH_FALLBACK if model == self.model and len(order) > 1 else MAX_ATTEMPTS
+        slots = self._slots()
+        for svc, model in self._order(slots):
+            cache_file = cache_files[(svc.name, model)]
+            # A model with another behind it gets two tries (the Gemma models on the Gemini API are often
+            # overloaded); the last there is to ask gets six.
+            last = (svc, model) == slots[-1]
+            attempts = MAX_ATTEMPTS if last else PRIMARY_ATTEMPTS_WITH_FALLBACK
             for attempt in range(attempts):
                 t0 = time.time()
                 temperature = 0.0 if attempt == 0 else RETRY_TEMPERATURE
                 try:
-                    text = self._generate(prompt, imgs, model, temperature)
+                    text = svc._generate(prompt, imgs, model, temperature)
                 except Exception as e:  # network / quota / overload errors: back off and retry
                     last_err = f"{type(e).__name__}: {e}"
                     CALLS.records.append(CallRecord(step, model, time.time() - t0, cached=False, ok=False, error=last_err[:200]))
                     log(f"    [{step}] {model} try {attempt + 1} of {attempts} failed: {short(last_err)}")
+                    if svc is not self and any(s in last_err for s in USED_UP):
+                        svc.used_up_until = (int(time.time()) // 86400 + 1) * 86400  # the next 00:00 UTC
+                        back = time.strftime("%H:%M", time.localtime(svc.used_up_until))
+                        log(f"    {model}: its free allowance for today is used up; not asked again before {back}")
+                        break
                     if not any(s in last_err for s in RETRYABLE):
                         raise
-                    if model == self.model and len(order) > 1:
-                        self._failed()
+                    if not last:
+                        self._failed(model, slots)
                     if attempt + 1 < attempts:  # no wait before the other model, or before giving up
                         time.sleep(min(30, 5 * 2**attempt))
                     continue
                 CALLS.records.append(CallRecord(step, model, time.time() - t0, cached=False, ok=True))
                 log(f"    [{step}] {model} ok in {time.time() - t0:.0f}s")
-                if model == self.model:
-                    self._answered()
+                if not last:
+                    self._answered(model)
                 _save(cache_file, {"model": model, "step": step, "temperature": temperature, "text": text})
                 return text
         raise RuntimeError(f"model call failed after retries: {last_err}")
@@ -255,14 +294,20 @@ class GeminiProvider(Provider):
 class OpenAICompatibleProvider(Provider):
     name = "openai_compatible"
 
-    def __init__(self, timeout_s: int = REQUEST_TIMEOUT_S) -> None:
+    def __init__(self, timeout_s: int = REQUEST_TIMEOUT_S, base_url: str = "", api_key: str = "", model: str = "",
+                 max_tokens: int | None = None, sdk_retries: int = 2) -> None:
+        """OPENAI_BASE_URL, OPENAI_API_KEY and OPENAI_MODEL from .env, unless given (the backup gives its own)."""
         from openai import OpenAI
 
-        self.model = os.environ.get("OPENAI_MODEL", "gemma4:e4b")
+        self.model = model or os.environ.get("OPENAI_MODEL", "gemma4:e4b")
+        self.max_tokens = max_tokens
+        base_url = base_url or os.environ.get("OPENAI_BASE_URL", "http://localhost:11434/v1")
+        self.where = urlparse(base_url).netloc
         self.client = OpenAI(
-            base_url=os.environ.get("OPENAI_BASE_URL", "http://localhost:11434/v1"),
-            api_key=os.environ.get("OPENAI_API_KEY", "ollama"),
+            base_url=base_url,
+            api_key=api_key or os.environ.get("OPENAI_API_KEY", "ollama"),
             timeout=timeout_s,
+            max_retries=sdk_retries,
         )
 
     def _generate(self, prompt: str, images: list[bytes], model: str, temperature: float) -> str:
@@ -270,21 +315,42 @@ class OpenAICompatibleProvider(Provider):
             {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + base64.b64encode(b).decode()}}
             for b in images
         ] + [{"type": "text", "text": prompt}]
+        extra = {"max_tokens": self.max_tokens} if self.max_tokens else {}
         resp = self.client.chat.completions.create(
-            model=model, temperature=temperature, messages=[{"role": "user", "content": content}]
+            model=model, temperature=temperature, messages=[{"role": "user", "content": content}], **extra
         )
-        return resp.choices[0].message.content or ""
+        choice = resp.choices[0]
+        if self.max_tokens and choice.finish_reason == "length":  # half an answer would only fail as JSON
+            raise RuntimeError(f"answer cut off at max_tokens={self.max_tokens}")
+        return choice.message.content or ""
 
 
 _PROVIDERS: dict[tuple, Provider] = {}
 _PROVIDERS_LOCK = threading.Lock()
+_BACKUP: list[Provider | None] = []  # made once: every call learns when its allowance is used up
+_BACKUP_LOCK = threading.Lock()
 
 
-def get_provider(model: str = "", fallback: str | None = None, timeout_s: int = REQUEST_TIMEOUT_S) -> Provider:
+def backup_provider() -> Provider | None:
+    """The model on another service asked after MODEL_ID and FALLBACK_MODEL_ID: BACKUP_MODEL_ID at
+    BACKUP_BASE_URL with BACKUP_API_KEY (an OpenAI-style endpoint, e.g. Gemma 4 on Cloudflare Workers AI).
+    None unless all three are set."""
+    with _BACKUP_LOCK:
+        if not _BACKUP:
+            url, key, model = (os.environ.get(k, "").strip() for k in ("BACKUP_BASE_URL", "BACKUP_API_KEY", "BACKUP_MODEL_ID"))
+            # retries are counted here, not in the SDK: a used-up allowance (429) must not be asked three times
+            _BACKUP.append(OpenAICompatibleProvider(REQUEST_TIMEOUT_S, url, key, model, BACKUP_MAX_TOKENS, sdk_retries=0)
+                           if url and key and model else None)
+        return _BACKUP[0]
+
+
+def get_provider(model: str = "", fallback: str | None = None, timeout_s: int = REQUEST_TIMEOUT_S,
+                 backup: bool = True) -> Provider:
     """The provider set in .env. With `model`: one that asks that model first, then FALLBACK_MODEL_ID
-    (the intake desk's DESK_MODEL_ID), or `fallback` when given. One per setting, even when threads ask
-    at once: it counts the model's failed tries over all calls."""
-    key = (model, fallback, timeout_s)
+    (the intake desk's DESK_MODEL_ID), or `fallback` when given; then the backup (backup_provider), unless
+    `backup` is False. One per setting, even when threads ask at once: it counts the model's failed tries
+    over all calls."""
+    key = (model, fallback, timeout_s, backup)
     with _PROVIDERS_LOCK:
         if key not in _PROVIDERS:
             kind = os.environ.get("MODEL_PROVIDER", "gemini")
@@ -293,6 +359,8 @@ def get_provider(model: str = "", fallback: str | None = None, timeout_s: int = 
                 p.model = model
             if fallback is not None:
                 p.fallback = fallback
+            if backup:
+                p.backup = backup_provider()
             _PROVIDERS[key] = p
         return _PROVIDERS[key]
 
@@ -318,11 +386,14 @@ def light_provider() -> Provider:
 
 
 if __name__ == "__main__":
-    # Smoke test: python -m pipeline.providers [page.png]
+    # Smoke test: python -m pipeline.providers [--backup] [page.png]   (--backup: ask only the backup)
     import sys
 
-    p = get_provider()
-    imgs = [Path(sys.argv[1])] if len(sys.argv) > 1 else []
+    args = sys.argv[1:]
+    p = backup_provider() if "--backup" in args else get_provider()
+    if p is None:
+        sys.exit("no backup: set BACKUP_BASE_URL, BACKUP_API_KEY and BACKUP_MODEL_ID in .env")
+    imgs = [Path(a) for a in args if a != "--backup"][:1]
     ask = 'Reply with JSON only: {"ok": true, "what_i_see": "<one short sentence>"}'
     print(p.name, p.model)
     print(p.generate(ask, imgs, step="smoke"))

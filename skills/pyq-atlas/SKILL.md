@@ -81,7 +81,9 @@ with the error, and anything it cannot verify goes to an "unsure" list. Nothing 
   and the website labels it as old.
 - **API errors (500 / 503 / 504):** calls are retried with back-off and fall back to
   `FALLBACK_MODEL_ID` if set; while `MODEL_ID` keeps failing, the next calls ask the fallback first for
-  a few minutes. The quick checks (orientation, header, bleed-through) ask the lighter model first
+  a few minutes. With `BACKUP_BASE_URL`, `BACKUP_API_KEY` and `BACKUP_MODEL_ID` set (any OpenAI-style
+  endpoint, e.g. Gemma 4 26B on Cloudflare Workers AI), a call both models refuse goes to that backup;
+  it waits until 00:00 UTC once its free daily allowance is used up. The quick checks (orientation, header, bleed-through) ask the lighter model first
   (`LIGHT_MODEL_ID`, `FALLBACK_MODEL_ID` unless set), with `MODEL_ID` behind it. A call that still fails goes to "unsure"; run again later and only the
   missing answers are requested.
 - **Handwritten ticks and renumbering:** ignored. Questions are matched by text, never by number.

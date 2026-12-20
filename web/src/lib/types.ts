@@ -93,6 +93,8 @@ export interface Pack {
     fallback_model?: string | null;
     /** Asked first for the quick checks (page orientation, header, bleed-through); null: `model` did them. */
     light_model?: string | null;
+    /** Asked when both Gemini models refused (BACKUP_MODEL_ID, on another service); absent when none was set. */
+    backup_model?: string;
     embedding_model?: string;
     eval?: { found: number; expected: number; misses: number[]; source: string };
     /** A second reader's check of every question against its page photo. `proposed`: fixes still waiting for a person. */

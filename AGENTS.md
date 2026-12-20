@@ -95,7 +95,9 @@ A. pipeline/ (Python 3.11, .venv): the PYQ Trust Harness. Raw PDFs + manifest ->
    JSON) -> validate (pydantic, retry once, else unsure list) -> bleed-through check -> group units and
    topics -> repeats (open embedding model all-MiniLM-L6-v2 + model judge) -> scoring -> pack + run
    report. Model: Gemma 4 (open weights) via the Gemini API, or any OpenAI-compatible endpoint
-   (e.g. Ollama) — switch in .env. Every model answer is cached in data/work/cache, so re-runs are
+   (e.g. Ollama) — switch in .env. An optional backup on another service (BACKUP_* in .env: Gemma 4 26B
+   on Cloudflare Workers AI's free plan) takes the calls both Gemini models refuse; the intake desk never
+   uses it. Every model answer is cached in data/work/cache, so re-runs are
    reproducible with no live calls. The quiz stage (build_pack --stage quiz) is legacy: the site no
    longer shows quizzes.
    Eval: `python -m pipeline.eval --write` checks 19 hand-found repeats
