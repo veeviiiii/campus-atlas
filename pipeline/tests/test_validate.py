@@ -106,5 +106,45 @@ class Ask(unittest.TestCase):
         self.assertIn("503", err)
 
 
+class NoHtml(unittest.TestCase):
+    """Some models write superscripts as HTML; the site shows maths, not tags."""
+
+    def test_superscripts_and_subscripts_become_maths(self):
+        from pipeline.validate import no_html
+        self.assertEqual(no_html("2<sup>nd</sup> April 2026"), "2$^{\\text{nd}}$ April 2026")
+        self.assertEqual(no_html("x<sup>2</sup> + H<sub>2</sub>O"), "x$^{2}$ + H$_{2}$O")
+        self.assertEqual(no_html("first line<br>second<br/>third"), "first line second third")
+
+    def test_code_that_looks_like_a_tag_is_left_alone(self):
+        from pipeline.validate import no_html
+        code = 'if (a<b<c) printf("%d", a+c ==b>c); <sup>unclosed'
+        self.assertEqual(no_html(code), code)
+
+    def test_applied_to_text_parts_and_table(self):
+        q = Question(text="Pass the entries for 2<sup>nd</sup> April.", sub_parts=["i. 3<sup>rd</sup> May"], has_table=True,
+                     table_markdown="| Date |\n|---|\n| 4<sup>th</sup> April |", position_on_page="top")
+        self.assertEqual(q.text, "Pass the entries for 2$^{\\text{nd}}$ April.")
+        self.assertEqual(q.sub_parts, ["i. 3$^{\\text{rd}}$ May"])
+        self.assertIn("4$^{\\text{th}}$ April", q.table_markdown)
+
+
+class LatexBackslash(unittest.TestCase):
+    r"""A model that writes "\frac" with one backslash in JSON: read as the LaTeX it meant, not a form feed."""
+
+    def test_commands_that_start_like_json_escapes_are_kept(self):
+        got = parse_json(r'{"t": "$V(\bar{y}_n) = \left( \frac{1}{n} - \frac{1}{N} \right) S^2$, \theta \times \neq \beta"}')
+        self.assertEqual(got["t"], r"$V(\bar{y}_n) = \left( \frac{1}{n} - \frac{1}{N} \right) S^2$, \theta \times \neq \beta")
+
+    def test_real_escapes_and_doubled_backslashes_are_left_alone(self):
+        got = parse_json('{"t": "line one\\nline two\\ni) part\\ttab \\\\frac{1}{2} \\"quoted\\""}')
+        self.assertEqual(got["t"], 'line one\nline two\ni) part\ttab \\frac{1}{2} "quoted"')
+
+    def test_off_for_a_pinned_pack(self):
+        from pipeline import validate
+        validate.REPAIR_LATEX = False
+        self.addCleanup(setattr, validate, "REPAIR_LATEX", True)
+        self.assertEqual(parse_json(r'{"t": "\frac"}')["t"], "\x0crac")  # as it was read before the repair
+
+
 if __name__ == "__main__":
     unittest.main()

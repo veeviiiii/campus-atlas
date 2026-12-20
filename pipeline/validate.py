@@ -35,6 +35,21 @@ class Header(BaseModel):
     max_marks: float | None = None
 
 
+SUP_SUB = re.compile(r"<(sup|sub)>([^<>$]{1,40})</\1>", re.I)
+BR = re.compile(r"<br\s*/?>", re.I)
+
+
+def no_html(s: str) -> str:
+    """HTML some models write in a question: "2<sup>nd</sup>" becomes 2$^{\\text{nd}}$, "H<sub>2</sub>O" H$_{2}$O
+    (rendered as maths, as printed), "<br>" a space. Only whole <sup>/<sub> pairs and <br>: "a<b<c" in code
+    stays as it is."""
+    def maths(m: re.Match) -> str:
+        mark, inner = ("^" if m[1].lower() == "sup" else "_"), m[2].strip()
+        return f"${mark}{{\\text{{{inner}}}}}$" if re.search(r"[A-Za-z]{2}", inner) else f"${mark}{{{inner}}}$"
+
+    return BR.sub(" ", SUP_SUB.sub(maths, s))
+
+
 class Question(BaseModel):
     label: str | None = None  # as printed; never used for matching
     section: str | None = None
@@ -51,7 +66,7 @@ class Question(BaseModel):
     @field_validator("text")
     @classmethod
     def text_long_enough(cls, v: str) -> str:
-        v = v.strip()
+        v = no_html(v).strip()
         if len(v) < MIN_TEXT_LEN:
             raise ValueError(f"text too short ({len(v)} chars)")
         return v
@@ -75,8 +90,13 @@ class Question(BaseModel):
             return isinstance(x, dict) and isinstance(x.get("text"), str) and not any(w for k, w in x.items() if k != "text")
 
         if isinstance(v, list):
-            return [x["text"] if only_text(x) else x for x in v]
+            return [no_html(x) if isinstance(x, str) else x for x in (x["text"] if only_text(x) else x for x in v)]
         return v
+
+    @field_validator("table_markdown")
+    @classmethod
+    def table_without_html(cls, v: str | None) -> str | None:
+        return no_html(v) if v else v
 
 
 class Extraction(BaseModel):
@@ -112,9 +132,26 @@ def parse_json(text: str) -> Any:
         raise
 
 
+# LaTeX commands whose first letter makes a valid JSON escape: written with one backslash, "\\frac" would be
+# read as a form feed and "rac", "\\bar" as a backspace and "ar", "\\right" as a carriage return and "ight".
+# Only whole command names (not followed by a letter), and none a plain line break could start ("\\ni)").
+LATEX_JSON_ESCAPE = re.compile(
+    r"(?<!\\)((?:\\\\)*)\\(?=(?:b(?:ar|eta|egin|inom|ig[lr]?|mod|ot|oxed|ullet|f|ackslash)|f(?:rac|orall|lat)"
+    r"|n(?:eq?|abla|eg|ot(?:in)?|leq|geq|mid|exists|ewline)|r(?:ight(?:arrow)?|ho|angle|m|ceil|floor)"
+    r"|t(?:heta|imes|ext(?:bf|it|rm)?|au|anh?|op|riangle|ilde|herefore|frac|extstyle))(?![A-Za-z]))"
+)
+# Off for a manifest that pins its models (build_pack): those packs were built and checked by hand before
+# this repair, and must come out of the cache as they were (a repaired question would change the prompt
+# that grouped its subject).
+REPAIR_LATEX = True
+
+
 def _loads(t: str) -> Any:
-    """json.loads, but a LaTeX backslash the model forgot to double ("\\{", "\\s") is read as itself.
-    Only backslashes that are not a JSON escape are touched; the result is still schema-checked."""
+    """json.loads, but a LaTeX backslash the model forgot to double ("\\{", "\\s", "\\frac") is read as itself.
+    Only backslashes that are not a JSON escape, or begin a LaTeX command (LATEX_JSON_ESCAPE), are touched;
+    the result is still schema-checked."""
+    if REPAIR_LATEX:
+        t = LATEX_JSON_ESCAPE.sub(lambda m: m[1] + "\\\\", t)
     try:
         return json.loads(t)
     except json.JSONDecodeError as e:

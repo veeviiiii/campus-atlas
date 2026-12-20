@@ -33,6 +33,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import threading
 import time
 from dataclasses import dataclass, field
@@ -59,15 +60,35 @@ REQUEST_TIMEOUT_S = 600  # the Gemini SDK also sends this as the server's deadli
 LIGHT_TIMEOUT_S = 180  # a quick check answers in 10-60 s (the 31B's page reads: 9 in 10 within 153 s); a try
 # that hangs gives way to the other model after 3 min, not 10
 LIGHT_STEPS = ("orient", "header", "contamination")  # asked of light_provider(); recorded in the pack
-RETRYABLE = ("429", "500", "502", "503", "504", "RESOURCE_EXHAUSTED", "UNAVAILABLE", "INTERNAL", "timeout", "Timeout", "Connect", "RemoteProtocolError")  # ConnectError, ConnectionError; a stream cut off
+RETRYABLE = ("408", "429", "500", "502", "503", "504", "RESOURCE_EXHAUSTED", "UNAVAILABLE", "INTERNAL", "timeout", "Timeout", "Connect", "RemoteProtocolError")  # ConnectError, ConnectionError; a stream cut off
 # Cloudflare Workers AI, error 3036 (HTTP 429): "You have used up your daily free allocation of 10,000 neurons."
 # Retrying cannot help before the allowance comes back at 00:00 UTC.
 USED_UP = ("daily free allocation", "3036")
+# Gemini API, 429 RESOURCE_EXHAUSTED: "... requests per day limit exceeded on Free Tier ... Please retry in 19h7m33s."
+PER_DAY = ("per day limit exceeded", "PerDay")
+MAX_QUOTA_WAIT_S = 120  # a quota that comes back within this (a per-minute limit) is waited for; a longer one ends the model's day
+MAX_QUOTA_WAITS = 10  # per call and model: waits for a per-minute limit, which do not count as tries
 BACKUP_MAX_TOKENS = 32768  # Gemma 4 thinks before it answers; an endpoint's own default can cut a paper's questions short
 
 
 def log(msg: str) -> None:
     print(msg, flush=True)
+
+
+def quota_wait(err: str) -> float | None:
+    """Seconds an API asks to wait before trying again ("Please retry in 1h2m3.5s", "'retryDelay': '31s'"), or None."""
+    m = re.search(r"retry in ((?:\d+h)?(?:\d+m)?(?:[\d.]+s)?)", err) or re.search(r"retryDelay'?\"?:\s*'?\"?([\d.]+s)", err)
+    if not m or not m.group(1):
+        return None
+    parts = {unit: n for n, unit in re.findall(r"([\d.]+)([hms])", m.group(1))}
+    return float(parts.get("h", 0)) * 3600 + float(parts.get("m", 0)) * 60 + float(parts.get("s", 0))
+
+
+def next_utc_hour(hour: int) -> float:
+    """time.time() of the next hh:00 UTC."""
+    now = time.time()
+    t = (int(now) // 86400) * 86400 + hour * 3600
+    return t if t > now else t + 86400
 
 
 def short(err: str) -> str:
@@ -137,7 +158,7 @@ class Provider:
     fallback = ""  # optional second open-weight model, used only when `model` keeps failing
     backup: "Provider | None" = None  # a model on another service, asked after these two (see backup_provider)
     cached_first: tuple[str, ...] = ()  # models whose cached answers are read before `model`'s (see light_provider)
-    used_up_until = 0.0  # time.time() until which this service's free allowance is spent (USED_UP)
+    reset_utc_hour = 0  # when its daily free quota comes back (Cloudflare: 00:00 UTC)
     where = ""  # the host it is reached at, for the run report
     _lock = threading.Lock()  # the pipeline's calls run in several threads at once
 
@@ -146,12 +167,19 @@ class Provider:
 
     def _slots(self) -> list[tuple["Provider", str]]:
         """Every model there is to ask, in the order set in .env, each with the service that serves it: `model`,
-        `fallback`, then the backup (left out while its free allowance is used up)."""
+        `fallback`, then the backup; a model whose free quota for the day is used up is left out."""
         slots: list[tuple[Provider, str]] = [(self, m) for m in dict.fromkeys(m for m in (self.model, self.fallback) if m)]
         b = self.backup
-        if b and b.model and time.time() >= b.used_up_until:
+        if b and b.model:
             slots.append((b, b.model))
-        return slots
+        return [(svc, m) for svc, m in slots if not svc.used_up(m)]
+
+    def used_up(self, model: str) -> bool:
+        """True while `model`'s free quota for the day is spent (it is not asked before it comes back)."""
+        return time.time() < self.__dict__.get("_used_up", {}).get(model, 0.0)
+
+    def use_up(self, model: str, until: float) -> None:
+        self.__dict__.setdefault("_used_up", {})[model] = until
 
     def _state(self, model: str) -> dict:
         """How one of this service's models has been doing (call with the lock held): its failed tries in a
@@ -225,13 +253,16 @@ class Provider:
 
         last_err = ""
         slots = self._slots()
+        if not slots:
+            raise RuntimeError("every model's free quota for today is used up: run again once one is back")
         for svc, model in self._order(slots):
             cache_file = cache_files[(svc.name, model)]
             # A model with another behind it gets two tries (the Gemma models on the Gemini API are often
-            # overloaded); the last there is to ask gets six.
+            # overloaded); the last there is to ask gets six. Waiting out a per-minute limit is not a try.
             last = (svc, model) == slots[-1]
             attempts = MAX_ATTEMPTS if last else PRIMARY_ATTEMPTS_WITH_FALLBACK
-            for attempt in range(attempts):
+            attempt = waits = 0
+            while attempt < attempts:
                 t0 = time.time()
                 temperature = 0.0 if attempt == 0 else RETRY_TEMPERATURE
                 try:
@@ -240,17 +271,25 @@ class Provider:
                     last_err = f"{type(e).__name__}: {e}"
                     CALLS.records.append(CallRecord(step, model, time.time() - t0, cached=False, ok=False, error=last_err[:200]))
                     log(f"    [{step}] {model} try {attempt + 1} of {attempts} failed: {short(last_err)}")
-                    if svc is not self and any(s in last_err for s in USED_UP):
-                        svc.used_up_until = (int(time.time()) // 86400 + 1) * 86400  # the next 00:00 UTC
-                        back = time.strftime("%H:%M", time.localtime(svc.used_up_until))
-                        log(f"    {model}: its free allowance for today is used up; not asked again before {back}")
+                    wait = quota_wait(last_err) if "429" in last_err or "RESOURCE_EXHAUSTED" in last_err else None
+                    day_over = any(s in last_err for s in PER_DAY) or (wait is not None and wait > MAX_QUOTA_WAIT_S)
+                    if (svc is not self and any(s in last_err for s in USED_UP)) or day_over:
+                        until = time.time() + wait if wait and wait > MAX_QUOTA_WAIT_S else next_utc_hour(svc.reset_utc_hour)
+                        svc.use_up(model, until)
+                        log(f"    {model}: its free quota for today is used up; not asked again before {time.strftime('%H:%M', time.localtime(until))}")
                         break
+                    if wait is not None and waits < MAX_QUOTA_WAITS:  # a per-minute limit: wait as asked, then the same model
+                        waits += 1
+                        log(f"    [{step}] {model}: rate limit, waiting {wait:.0f} s as the API asks")
+                        time.sleep(wait + 1)
+                        continue
                     if not any(s in last_err for s in RETRYABLE):
                         raise
                     if not last:
                         self._failed(model, slots)
-                    if attempt + 1 < attempts:  # no wait before the other model, or before giving up
-                        time.sleep(min(30, 5 * 2**attempt))
+                    attempt += 1
+                    if attempt < attempts:  # no wait before the other model, or before giving up
+                        time.sleep(min(30, 5 * 2 ** (attempt - 1)))
                     continue
                 CALLS.records.append(CallRecord(step, model, time.time() - t0, cached=False, ok=True))
                 log(f"    [{step}] {model} ok in {time.time() - t0:.0f}s")
@@ -263,6 +302,7 @@ class Provider:
 
 class GeminiProvider(Provider):
     name = "gemini"
+    reset_utc_hour = 8  # free-tier daily quotas come back at midnight Pacific time (08:00 UTC in winter)
 
     def __init__(self, timeout_s: int = REQUEST_TIMEOUT_S) -> None:
         from google import genai
@@ -363,6 +403,24 @@ def get_provider(model: str = "", fallback: str | None = None, timeout_s: int = 
                 p.backup = backup_provider()
             _PROVIDERS[key] = p
         return _PROVIDERS[key]
+
+
+MODEL_KEYS = ("MODEL_ID", "FALLBACK_MODEL_ID", "LIGHT_MODEL_ID")
+
+
+def pin_models(m: dict) -> None:
+    """A manifest's `models:` (MODEL_ID, FALLBACK_MODEL_ID, LIGHT_MODEL_ID) take the place of .env's for this
+    run. For papers read with other models and checked by hand since: built again, they keep the answers
+    the checks were made on (cached), and the pack still names the models that read them."""
+    pinned = m.get("models") or {}
+    unknown = set(pinned) - set(MODEL_KEYS)
+    if unknown:
+        raise ValueError(f"manifest models: unknown keys {sorted(unknown)} (allowed: {', '.join(MODEL_KEYS)})")
+    for k, v in pinned.items():
+        os.environ[k] = str(v)
+    if pinned:
+        _PROVIDERS.clear()
+        log(f"models pinned by the manifest: {', '.join(f'{k}={v}' for k, v in pinned.items())}")
 
 
 def light_provider() -> Provider:
