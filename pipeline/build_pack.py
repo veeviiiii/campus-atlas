@@ -23,7 +23,7 @@ from pipeline.pack import build_pack, pack_path
 from pipeline.quiz import add_quizzes
 from pipeline.providers import CALLS, ROOT, get_provider, light_provider, pin_models
 from pipeline.render import render_all
-from pipeline import validate
+from pipeline import extract, validate
 from pipeline.report import RunReport
 
 DEFAULT_MANIFEST = ROOT / "data/raw/davv-sdsf/mtech-aids-dual/sem1/manifest.yaml"
@@ -86,6 +86,7 @@ def run(manifest_path: Path, subjects: list[str] | None, workers: int) -> Path:
             "dropped": about_me(report.dropped),
             "unsure": about_me(report.unsure),
             "disagreements": about_me(report.disagreements),
+            "second_reads": about_me(report.second_reads),
         }
         (extracted_dir / f"{sid}.json").write_text(json.dumps(out, indent=2, ensure_ascii=False), encoding="utf-8")
 
@@ -110,6 +111,7 @@ def main() -> None:
         m = load_manifest(args.manifest)
         pin_models(m)
         validate.REPAIR_LATEX = not m.get("models")  # a pinned pack is rebuilt as it was read and checked
+        extract.SECOND_READING = not m.get("models")  # ...and its pages were checked by hand, not read twice
         try:
             clashes = same_sitting_twice(m)
         except ValueError as e:  # a page with a bad class_section

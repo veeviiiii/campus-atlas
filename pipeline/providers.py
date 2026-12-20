@@ -124,6 +124,13 @@ class CallLog:
 
 
 CALLS = CallLog()
+_USED_UP: dict[tuple[str, str], float] = {}  # (service, model) -> time.time() its free quota for the day comes back
+_ANSWERED = threading.local()  # the model whose answer generate() returned last, in this thread
+
+
+def answered_by() -> str:
+    """The model that gave this thread's last answer (cached or live): MODEL_ID, its fallback or the backup."""
+    return getattr(_ANSWERED, "model", "")
 
 
 def _save(cache_file: Path, answer: dict) -> None:
@@ -175,11 +182,12 @@ class Provider:
         return [(svc, m) for svc, m in slots if not svc.used_up(m)]
 
     def used_up(self, model: str) -> bool:
-        """True while `model`'s free quota for the day is spent (it is not asked before it comes back)."""
-        return time.time() < self.__dict__.get("_used_up", {}).get(model, 0.0)
+        """True while `model`'s free quota for the day is spent (it is not asked before it comes back).
+        Known to every provider of the same service: the quota belongs to the API key, not to one setting."""
+        return time.time() < _USED_UP.get((self.name, model), 0.0)
 
     def use_up(self, model: str, until: float) -> None:
-        self.__dict__.setdefault("_used_up", {})[model] = until
+        _USED_UP[(self.name, model)] = until
 
     def _state(self, model: str) -> dict:
         """How one of this service's models has been doing (call with the lock held): its failed tries in a
@@ -249,6 +257,7 @@ class Provider:
                 log(f"    [{step}] cached answer {cache_file.name} is damaged: skipped")
                 continue
             CALLS.records.append(CallRecord(step, model, 0.0, cached=True, ok=True))
+            _ANSWERED.model = model
             return text
 
         last_err = ""
@@ -296,6 +305,7 @@ class Provider:
                 if not last:
                     self._answered(model)
                 _save(cache_file, {"model": model, "step": step, "temperature": temperature, "text": text})
+                _ANSWERED.model = model
                 return text
         raise RuntimeError(f"model call failed after retries: {last_err}")
 

@@ -22,6 +22,7 @@ class RunReport:
     unsure: list[dict] = field(default_factory=list)
     retries: list[dict] = field(default_factory=list)
     papers: list[dict] = field(default_factory=list)
+    second_reads: list[dict] = field(default_factory=list)  # one per page read again (pipeline/second_read.py)
     _lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
 
     def add(self, kind: str, **item) -> None:
@@ -40,7 +41,7 @@ class RunReport:
                 run_dir = root / "runs" / f"{self.started}-{n}"
         p = get_provider()
         calls = CALLS.summary()
-        for kind in ("pages", "disagreements", "dropped", "unsure", "retries", "papers"):
+        for kind in ("pages", "disagreements", "dropped", "unsure", "retries", "papers", "second_reads"):
             getattr(self, kind).sort(key=lambda x: str(x.get("page_ref", "")))
         n_questions = sum(x["questions"] for x in self.papers)
 
@@ -77,6 +78,19 @@ class RunReport:
             L += [f"| {u['page_ref']} | {u['step']} | {_cell(u['error'])} | {_cell(str(u.get('raw', '')))} |" for u in self.unsure]
         else:
             L += ["None."]
+        L += ["", "## Second reading", ""]
+        if self.second_reads:
+            s = second_reading_summary(self.second_reads)
+            L += [f"{s['pages']} pages read by two models: {s['agreed']} agreed, {s['settled']} settled by the arbiter, "
+                  f"{s['unsettled']} not settled (their questions are in Unsure), {s['read_once']} read once only. "
+                  f"Marks taken from one reading: {s['marks_from_one_reader']}.", ""]
+            other = [r for r in self.second_reads if r["result"] != "agreed"]
+            if other:
+                L += ["| Page | Result | Readers | Questions they differ on | Note |", "|---|---|---|---|---|"]
+                L += [f"| {r['page_ref']} | {r['result']} | {r['first']} / {r.get('second') or '-'}{' / ' + r['arbiter'] if r.get('arbiter') else ''} "
+                      f"| {r.get('disputed', '')} | {_cell(r.get('error', ''))} |" for r in other]
+        else:
+            L += ["None (no SECOND_READER_ID, or a manifest that pins its models)."]
         L += ["", "## Retries", ""]
         if self.retries:
             L += ["| Page | Step | First error | Fixed by retry |", "|---|---|---|---|"]
@@ -90,6 +104,21 @@ class RunReport:
         L += ["", f"Model time: {calls['live_seconds']} s over {calls['live_calls']} live calls."]
         (run_dir / "report.md").write_text("\n".join(L) + "\n", encoding="utf-8")
         return run_dir
+
+
+def second_reading_summary(reads: list[dict]) -> dict:
+    """Counts for the run report and the pack: how many pages two models agreed on, and so on."""
+    n = lambda result: sum(1 for r in reads if r["result"] == result)  # noqa: E731
+    return {
+        "readers": sorted({m for r in reads for m in (r.get("first"), r.get("second")) if m}),
+        "arbiter": sorted({r["arbiter"] for r in reads if r.get("arbiter")}),
+        "pages": len(reads),
+        "agreed": n("agreed"),
+        "settled": n("settled"),
+        "unsettled": n("unsettled"),
+        "read_once": n("read once"),
+        "marks_from_one_reader": sum(r.get("marks_from_second", 0) for r in reads),
+    }
 
 
 def _cell(s: str, n: int = 140) -> str:

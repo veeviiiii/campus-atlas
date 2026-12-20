@@ -1,12 +1,14 @@
 """Harness steps 2-4: orient each page, read its header, extract the questions of each paper."""
 
+import os
 from pathlib import Path
 
 from PIL import Image
 
 from pipeline.manifest import PageInfo, Paper, exam_kind, exam_name, match_exam, match_subject, subject_name
-from pipeline.providers import get_provider, light_provider
+from pipeline.providers import answered_by, get_provider, light_provider
 from pipeline.report import RunReport
+from pipeline.second_read import compare
 from pipeline.validate import Extraction, Header, Orientation, Question, ask, validate_items
 
 
@@ -100,6 +102,75 @@ def read_header(page: PageInfo, image: Path, m: dict, report: RunReport) -> Head
 PAGE_NOTE = "\n\nNote: this image is page {k} of {n} of the same paper. It may start or end in the middle of a question."
 
 
+# Off for a manifest that pins its models (build_pack): those pages were read once and checked by hand.
+SECOND_READING = True
+
+
+def second_reader_ids() -> list[str]:
+    """Who may read a page again, in order: SECOND_READER_ID, then MODEL_ID and FALLBACK_MODEL_ID (the
+    one that gave the first reading is skipped). Empty without SECOND_READER_ID: no second reading."""
+    first = os.environ.get("SECOND_READER_ID", "").strip()
+    if not first:
+        return []
+    return list(dict.fromkeys(x for x in (first, os.environ.get("MODEL_ID", ""), os.environ.get("FALLBACK_MODEL_ID", "")) if x))
+
+
+def _read(model: str, prompt: str, images: list[Path], check, step: str) -> tuple[list[dict] | None, str | None]:
+    """One reading by exactly this model (no fallback, no backup): the questions as dicts, or the error."""
+    res, err, _ = ask(get_provider(model, fallback="", backup=False), prompt, images, Extraction, step, check)
+    return (res.questions, None) if res is not None and err is None else (None, err or "no answer")
+
+
+def _read_again(good: list[Question], prompt: str, images: list[Path], check, max_marks: float | None, n: int,
+                ref: str, report: RunReport) -> list[Question]:
+    """Second reading (pipeline/second_read.py): another model reads the page; where the two differ,
+    ARBITER_MODEL_ID reads it and its reading is used; when it cannot, the questions they differ on go to
+    unsure with both readings (a later run settles them from the cache)."""
+    first = answered_by()
+    second, theirs, err = "", None, "no second reader"
+    for model in (x for x in second_reader_ids() if x != first):
+        theirs, err = _read(model, prompt, images, check, "second-read")
+        if theirs is not None:
+            second = model
+            break
+    record = {"page_ref": ref, "first": first, "second": second or None, "questions": len(good)}
+    if theirs is None:
+        report.add("second_reads", **record, result="read once", error=(err or "")[:200])
+        return good
+    other, _ = validate_items(theirs, max_marks, n)
+    mine = [q.model_dump() for q in good]
+    c = compare(mine, [q.model_dump() for q in other])
+    if c.same:
+        for i, j in c.agreed:  # marks one reading took from a section heading
+            if i in c.marks_from_second:
+                good[i] = good[i].model_copy(update={"marks": other[j].marks})
+        report.add("second_reads", **record, result="agreed", marks_from_second=len(c.marks_from_second))
+        return good
+
+    arbiter = os.environ.get("ARBITER_MODEL_ID", "").strip()
+    if arbiter and arbiter not in (first, second):
+        settled, aerr = _read(arbiter, prompt, images, check, "arbiter")
+        if settled is not None:
+            final, bad = validate_items(settled, max_marks, n)
+            for raw, e in bad:
+                report.add("unsure", page_ref=ref, step="validate", error=e, raw=raw.get("text", raw))
+            report.add("second_reads", **record, result="settled", arbiter=arbiter, disputed=len(c.disputed) + len(c.only_second))
+            return final
+        err = f"{arbiter} could not be asked: {aerr}"
+    else:
+        err = "no ARBITER_MODEL_ID to settle it" if not arbiter else f"ARBITER_MODEL_ID {arbiter} gave a reading already"
+    for i, j in c.disputed:
+        report.add("unsure", page_ref=ref, step="second-read", error=f"{first} and {second} read this differently; {err}",
+                   raw=good[i].text, second_reading=other[j].text if j is not None else None)
+    for j in c.only_second:
+        report.add("unsure", page_ref=ref, step="second-read", error=f"only {second} read this question; {err}", raw=other[j].text)
+    kept = []
+    for i, j in c.agreed:
+        kept.append(good[i].model_copy(update={"marks": other[j].marks}) if i in c.marks_from_second else good[i])
+    report.add("second_reads", **record, result="unsettled", disputed=len(c.disputed) + len(c.only_second), error=err[:200])
+    return kept
+
+
 def _extract_once(paper: Paper, images: list[Path], note: str, ref: str, max_marks: float | None, m: dict, report: RunReport) -> tuple[list[Question], bool]:
     prompt = EXTRACT_PROMPT.format(n=len(images), subject=subject_name(m, paper.subject), exam=exam_name(m, paper.exam)) + note
     n = len(paper.pages)  # one page of a longer paper may be numbered "page k of n"; extract_paper renumbers it
@@ -118,6 +189,8 @@ def _extract_once(paper: Paper, images: list[Path], note: str, ref: str, max_mar
     good, bad = validate_items(res.questions, max_marks, n)
     for raw, e in bad:
         report.add("unsure", page_ref=ref, step="validate", error=e, raw=raw.get("text", raw))
+    if SECOND_READING and good:
+        good = _read_again(good, prompt, images, check, max_marks, n, ref, report)
     return good, retried
 
 

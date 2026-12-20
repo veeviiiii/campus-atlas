@@ -342,6 +342,7 @@ class BackupService(unittest.TestCase):
         self.addCleanup(self.cache.cleanup)
         self.clock, self.slept, self.logged = [1000.0], [], []
         patches = [
+            mock.patch.dict(providers._USED_UP, clear=True),
             mock.patch.object(providers, "CACHE_DIR", Path(self.cache.name)),
             mock.patch.object(providers.time, "sleep", self.slept.append),
             mock.patch.object(providers.time, "monotonic", lambda: self.clock[0]),
@@ -393,7 +394,7 @@ class BackupService(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             p.generate("q1")
         self.assertEqual(p.asked, ["main", "main", "spare", "spare", "backup"])  # once, not six times
-        until = p.backup.__dict__["_used_up"]["backup"]
+        until = providers._USED_UP[("cloud", "backup")]
         self.assertEqual(until % 86400, 0)  # 00:00 UTC
         self.assertTrue(0 < until - time.time() <= 86400)
         self.assertTrue(any("free quota for today is used up" in m for m in self.logged))
@@ -514,7 +515,7 @@ class Quotas(unittest.TestCase):
         self.cache = tempfile.TemporaryDirectory()
         self.addCleanup(self.cache.cleanup)
         self.slept, self.logged = [], []
-        for p in (mock.patch.object(providers, "CACHE_DIR", Path(self.cache.name)), mock.patch.object(providers.time, "sleep", self.slept.append),
+        for p in (mock.patch.dict(providers._USED_UP, clear=True), mock.patch.object(providers, "CACHE_DIR", Path(self.cache.name)), mock.patch.object(providers.time, "sleep", self.slept.append),
                   mock.patch.object(providers, "log", self.logged.append)):
             p.start()
             self.addCleanup(p.stop)
@@ -551,7 +552,7 @@ class Quotas(unittest.TestCase):
         self.assertEqual(p.generate("q1"), '{"from": "spare"}')
         self.assertEqual(p.asked, ["main", "spare"])  # asked once, not twice
         self.assertTrue(p.used_up("main"))
-        self.assertAlmostEqual(p.__dict__["_used_up"]["main"] - time.time(), 9 * 3600 + 2 * 60 + 5.5, delta=5)
+        self.assertAlmostEqual(providers._USED_UP[("test", "main")] - time.time(), 9 * 3600 + 2 * 60 + 5.5, delta=5)
         p.asked.clear()
         self.assertEqual(p.generate("q2"), '{"from": "spare"}')
         self.assertEqual(p.asked, ["spare"])
@@ -602,6 +603,28 @@ class PinModels(unittest.TestCase):
     def test_an_unknown_key_is_refused(self):
         with self.assertRaisesRegex(ValueError, "unknown keys"):
             providers.pin_models({"models": {"MODEL": "x"}})
+
+
+class AnsweredBy(unittest.TestCase):
+    """Which model answered: the second reading must be another one."""
+
+    def setUp(self):
+        self.cache = tempfile.TemporaryDirectory()
+        self.addCleanup(self.cache.cleanup)
+        for p in (mock.patch.object(providers, "CACHE_DIR", Path(self.cache.name)), mock.patch.object(providers, "log"),
+                  mock.patch.object(providers.time, "sleep")):
+            p.start()
+            self.addCleanup(p.stop)
+
+    def test_live_then_cached(self):
+        p = Busy(down={"main"})
+        p.generate("q1")
+        self.assertEqual(providers.answered_by(), "spare")
+        Busy(down=set()).generate("q1")  # cached: still the spare's answer
+        self.assertEqual(providers.answered_by(), "spare")
+        Busy(down=set()).generate("q2")
+        self.assertEqual(providers.answered_by(), "main")
+
 
 if __name__ == "__main__":
     unittest.main()

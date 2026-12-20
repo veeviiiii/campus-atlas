@@ -178,7 +178,8 @@ class ClassSectionIds(unittest.TestCase):
         model = Stand_in(lambda prompt: reply)
         m = {"subjects": [{"id": "x", "name": "Digital Electronics"}], "exams": [{"id": "end", "name": "End Sem"}]}
         paper = Paper("x", "end", [PageInfo("e.pdf", "end", 1, "x", 0, False, section)], section)
-        with mock.patch.object(extract, "get_provider", lambda: model):
+        # read once: the second reading (tested in test_second_read) is not what this test is about
+        with mock.patch.object(extract, "get_provider", lambda: model), mock.patch.object(extract, "SECOND_READING", False):
             qs = extract.extract_paper(paper, [Path("e_p1.png")], None, m, RunReport(subjects=["x"]))
         return qs, model.prompts
 
