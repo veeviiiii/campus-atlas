@@ -5,7 +5,7 @@ from unittest import mock
 
 from pipeline import extract
 from pipeline.report import RunReport, second_reading_summary
-from pipeline.second_read import canon, compare, question_canon
+from pipeline.second_read import canon, compare, question_canon, vote
 from pipeline.validate import Question
 
 
@@ -107,9 +107,10 @@ class ReadAgain(unittest.TestCase):
             return models[model]
         return get
 
-    def run_page(self, models: dict, arbiter="flash"):
+    def run_page(self, models: dict, arbiter="flash", tiebreaker=""):
         self.report = RunReport(subjects=["s"])
-        env = {"SECOND_READER_ID": "lite2", "MODEL_ID": "lite1", "FALLBACK_MODEL_ID": "lite2", "ARBITER_MODEL_ID": arbiter}
+        env = {"SECOND_READER_ID": "lite2", "MODEL_ID": "lite1", "FALLBACK_MODEL_ID": "lite2", "ARBITER_MODEL_ID": arbiter,
+               "TIEBREAKER_ID": tiebreaker}
         with mock.patch.dict(os.environ, env), mock.patch.object(extract, "answered_by", lambda: "lite1"), \
              mock.patch.object(extract, "get_provider", self.provider(models)):
             good = [Question.model_validate(x) for x in self.FIRST]
@@ -153,6 +154,82 @@ class ReadAgain(unittest.TestCase):
         self.assertEqual(got[0].marks, 10)
         s = second_reading_summary(self.report.second_reads)
         self.assertEqual((s["pages"], s["agreed"], s["marks_from_one_reader"]), (1, 1, 1))
+
+    # --- the tie-breaker: a third reading, two of three decide ---
+    INF, A = "Evaluate $\\int_0^\\infty e^{-x} dx$", "Evaluate $\\int_0^a e^{-x} dx$"
+
+    def test_the_third_reading_backs_the_first(self):
+        flash = FakeModel(error="must not be asked")
+        got = self.run_page({"lite2": FakeModel([q("What is a BJT?", 5), q(self.A, 5)]), "flash": flash,
+                             "gemma": FakeModel([q("What is a BJT?", 5), q("Evaluate $∫_0^∞ e^{-x}dx$", 5)])}, tiebreaker="gemma")
+        self.assertEqual([x.text for x in got], ["What is a BJT?", self.INF])
+        self.assertEqual(flash.asked, [])  # Flash's 20 a day are kept for what all three read differently
+        r = self.report.second_reads[0]
+        self.assertEqual((r["result"], r["tiebreaker"], r["voted"]), ("voted", "gemma", 1))
+        self.assertEqual(self.report.unsure, [])
+
+    def test_the_third_reading_backs_the_second_and_its_place_is_kept(self):
+        self.FIRST = [q("What is a BJT?", 5), q(self.A, 5), q("Define alpha.", 2)]
+        got = self.run_page({"lite2": FakeModel([q("What is a BJT?", 5), q(self.INF, 5), q("Define alpha.", 2)]),
+                             "gemma": FakeModel([q("What is a BJT?", 5), q(self.INF, 5), q("Define alpha.", 2)])}, tiebreaker="gemma")
+        self.assertEqual([x.text for x in got], ["What is a BJT?", self.INF, "Define alpha."])
+
+    def test_a_question_the_first_reader_missed_is_taken_when_the_third_has_it(self):
+        both = [q("What is a BJT?", 5), q("State Ohm's law.", 2), q(self.INF, 5)]
+        got = self.run_page({"lite2": FakeModel(both), "gemma": FakeModel(both)}, tiebreaker="gemma")
+        self.assertEqual([x.text for x in got], ["What is a BJT?", "State Ohm's law.", self.INF])
+
+    def test_different_marks_two_of_three(self):
+        self.FIRST = [q("What is a BJT?", 5)]
+        got = self.run_page({"lite2": FakeModel([q("What is a BJT?", 10)]), "gemma": FakeModel([q("What is a BJT?", 10)])},
+                            tiebreaker="gemma")
+        self.assertEqual(got[0].marks, 10)
+        self.FIRST = [q("What is a BJT?", 5)]
+        got = self.run_page({"lite2": FakeModel([q("What is a BJT?", 10)]), "gemma": FakeModel([q("What is a BJT?")]),
+                             "flash": FakeModel(error="every model's free quota for today is used up")}, tiebreaker="gemma")
+        self.assertEqual(got, [])  # the third gave no marks: it backs neither number
+        self.assertEqual(len(self.report.unsure), 1)
+
+    def test_a_third_way_still_goes_to_the_arbiter(self):
+        flash = FakeModel([q("What is a BJT?", 5), q(self.INF, 5)])
+        got = self.run_page({"lite2": FakeModel([q("What is a BJT?", 5), q(self.A, 5)]), "flash": flash,
+                             "gemma": FakeModel([q("What is a BJT?", 5), q("Evaluate $\\int_0^1 e^{-x} dx$", 5)])}, tiebreaker="gemma")
+        self.assertEqual(flash.asked, ["arbiter"])
+        self.assertEqual(got[1].text, self.INF)
+        self.assertEqual(self.report.second_reads[0]["result"], "settled")
+
+    def test_a_third_way_without_the_arbiter_waits_in_unsure(self):
+        got = self.run_page({"lite2": FakeModel([q("What is a BJT?", 5), q(self.A, 5)]),
+                             "flash": FakeModel(error="every model's free quota for today is used up"),
+                             "gemma": FakeModel([q("What is a BJT?", 5), q("Evaluate $\\int_0^1 e^{-x} dx$", 5)])}, tiebreaker="gemma")
+        self.assertEqual([x.text for x in got], ["What is a BJT?"])
+        [u] = self.report.unsure
+        self.assertIn("read it a third way", u["error"])
+
+    def test_a_tie_breaker_that_cannot_be_asked_leaves_it_to_the_arbiter(self):
+        flash = FakeModel([q("What is a BJT?", 5), q(self.INF, 5)])
+        self.run_page({"lite2": FakeModel([q("What is a BJT?", 5), q(self.A, 5)]), "flash": flash,
+                       "gemma": FakeModel(error="503")}, tiebreaker="gemma")
+        self.assertEqual(flash.asked, ["arbiter"])
+        s = second_reading_summary(self.report.second_reads)
+        self.assertEqual((s["settled"], s["voted"], s["questions_voted"]), (1, 0, 0))
+
+    def test_the_backup_service_as_tie_breaker(self):
+        gemma = FakeModel([q("What is a BJT?", 5), q(self.INF, 5)])
+        with mock.patch.object(extract, "backup_provider", lambda: gemma):
+            got = self.run_page({"lite2": FakeModel([q("What is a BJT?", 5), q(self.A, 5)])}, tiebreaker="backup")
+        self.assertEqual(gemma.asked, ["tiebreak"])
+        self.assertEqual(got[1].text, self.INF)
+        with mock.patch.object(extract, "backup_provider", lambda: None):
+            self.run_page({"lite2": FakeModel([q("What is a BJT?", 5), q(self.A, 5)]),
+                           "flash": FakeModel(error="used up")}, tiebreaker="backup")
+        self.assertIn("BACKUP_* is not set", self.report.unsure[0]["error"])
+
+    def test_one_question_of_the_third_reading_backs_one_question(self):
+        same = q("Define alpha.", 2)
+        c = compare([same, q("Define beta.", 2)], [same, q("Define alpha.", 2)])
+        v = vote([same, q("Define beta.", 2)], [same, q("Define alpha.", 2)], [same], c)
+        self.assertEqual(v.decided, 0)  # its one "Define alpha." is the agreed question's
 
     def test_the_second_reader_is_never_the_model_that_read_first(self):
         self.assertEqual([x for x in ["lite2", "lite1", "lite2"] if x], ["lite2", "lite1", "lite2"])

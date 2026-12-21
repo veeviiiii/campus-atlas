@@ -80,9 +80,10 @@ with the error, and anything it cannot verify goes to an "unsure" list. Nothing 
 - **Unreliable course codes:** subjects are matched by name plus the manifest's alias table, never by code.
 - **Old syllabus:** only ever a hint for naming units. The pack says which syllabus batch was used,
   and the website labels it as old.
-- **Misreadings:** with `SECOND_READER_ID` and `ARBITER_MODEL_ID` set, every page is read by two models
-  and a third settles where they differ; questions it could not settle yet are in the pack's `unsure`
-  (step `second-read`, both readings) and the next run settles them from the cache.
+- **Misreadings:** with `SECOND_READER_ID` set, every page is read by two models; where they differ a
+  third (`TIEBREAKER_ID`) votes, two of three decide, and `ARBITER_MODEL_ID` settles what all three read
+  differently. Questions not settled yet are in the pack's `unsure` (step `second-read`, both readings)
+  and the next run settles them from the cache.
 - **API errors (408 / 500 / 503 / 504):** calls are retried with back-off and fall back to
   `FALLBACK_MODEL_ID` if set; while `MODEL_ID` keeps failing, the next calls ask the fallback first for
   a few minutes. A 429 per-minute limit is waited out as the API asks; a "per day limit exceeded" answer

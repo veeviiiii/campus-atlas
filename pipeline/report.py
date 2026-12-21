@@ -81,13 +81,16 @@ class RunReport:
         L += ["", "## Second reading", ""]
         if self.second_reads:
             s = second_reading_summary(self.second_reads)
-            L += [f"{s['pages']} pages read by two models: {s['agreed']} agreed, {s['settled']} settled by the arbiter, "
+            L += [f"{s['pages']} pages read by two models: {s['agreed']} agreed, {s['voted']} decided by a third reading "
+                  f"(two of three the same), {s['settled']} settled by the arbiter, "
                   f"{s['unsettled']} not settled (their questions are in Unsure), {s['read_once']} read once only. "
+                  f"Questions decided by the vote: {s['questions_voted']}. "
                   f"Marks taken from one reading: {s['marks_from_one_reader']}.", ""]
             other = [r for r in self.second_reads if r["result"] != "agreed"]
             if other:
                 L += ["| Page | Result | Readers | Questions they differ on | Note |", "|---|---|---|---|---|"]
-                L += [f"| {r['page_ref']} | {r['result']} | {r['first']} / {r.get('second') or '-'}{' / ' + r['arbiter'] if r.get('arbiter') else ''} "
+                L += [f"| {r['page_ref']} | {r['result']} | {r['first']} / {r.get('second') or '-'}"
+                      f"{' / ' + r['tiebreaker'] if r.get('tiebreaker') else ''}{' / ' + r['arbiter'] if r.get('arbiter') else ''} "
                       f"| {r.get('disputed', '')} | {_cell(r.get('error', ''))} |" for r in other]
         else:
             L += ["None (no SECOND_READER_ID, or a manifest that pins its models)."]
@@ -111,12 +114,15 @@ def second_reading_summary(reads: list[dict]) -> dict:
     n = lambda result: sum(1 for r in reads if r["result"] == result)  # noqa: E731
     return {
         "readers": sorted({m for r in reads for m in (r.get("first"), r.get("second")) if m}),
+        "tiebreaker": sorted({r["tiebreaker"] for r in reads if r.get("tiebreaker")}),
         "arbiter": sorted({r["arbiter"] for r in reads if r.get("arbiter")}),
         "pages": len(reads),
         "agreed": n("agreed"),
+        "voted": n("voted"),
         "settled": n("settled"),
         "unsettled": n("unsettled"),
         "read_once": n("read once"),
+        "questions_voted": sum(r.get("voted", 0) for r in reads),
         "marks_from_one_reader": sum(r.get("marks_from_second", 0) for r in reads),
     }
 

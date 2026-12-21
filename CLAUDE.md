@@ -98,11 +98,12 @@ A. pipeline/ (Python 3.11, .venv): the PYQ Trust Harness. Raw PDFs + manifest ->
    (chosen 20 Dec 2026: on 131 hand-checked questions they read as accurately as any model whose free
    quota allows a semester a day, about 500 requests a day each; 3.5 Flash made no mistake but allows 20 a
    day, and the free Gemma 4 models answered 503 for days), or any OpenAI-compatible endpoint (e.g.
-   Ollama) — switch in .env. Second reading (pipeline/second_read.py, SECOND_READER_ID and
+   Ollama) — switch in .env. Second reading (pipeline/second_read.py, SECOND_READER_ID, TIEBREAKER_ID and
    ARBITER_MODEL_ID in .env): every page is read again by the other Flash-Lite model; where the two differ
-   in anything but how it is written, Gemini 3.5 Flash reads the page and its reading is used, and when its
-   20 a day are used up those questions wait in the unsure list for the next run. Counted in
-   harness.second_reading.
+   in anything but how it is written, the Cloudflare backup reads it a third time and a question two of the
+   three give word for word is taken; what all three read differently, Gemini 3.5 Flash reads (one try a
+   page: a failed try counts against its 20 a day) and its reading is used, and when it cannot be asked
+   those questions wait in the unsure list for the next run. Counted in harness.second_reading.
    The published M.Tech AI&DS packs were read by Gemma 4 and checked by hand: their manifests pin those
    models (`models:`), so they are rebuilt from the cached answers they were checked on. An optional backup on another service (BACKUP_* in .env: Gemma 4 26B
    on Cloudflare Workers AI's free plan) takes the calls both Gemini API models refuse; the intake desk never

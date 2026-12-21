@@ -6,9 +6,9 @@ from pathlib import Path
 from PIL import Image
 
 from pipeline.manifest import PageInfo, Paper, exam_kind, exam_name, match_exam, match_subject, subject_name
-from pipeline.providers import answered_by, get_provider, light_provider
+from pipeline.providers import answered_by, backup_provider, get_provider, light_provider
 from pipeline.report import RunReport
-from pipeline.second_read import compare
+from pipeline.second_read import compare, vote
 from pipeline.validate import Extraction, Header, Orientation, Question, ask, validate_items
 
 
@@ -122,15 +122,23 @@ ARBITER_ATTEMPTS = 1
 
 
 def _read(model: str, prompt: str, images: list[Path], check, step: str, attempts: int = 0) -> tuple[list[dict] | None, str | None]:
-    """One reading by exactly this model (no fallback, no backup): the questions as dicts, or the error."""
-    res, err, _ = ask(get_provider(model, fallback="", backup=False, attempts=attempts), prompt, images, Extraction, step, check)
+    """One reading by exactly this model (no fallback, no backup): the questions as dicts, or the error.
+    "backup" is the backup service's model (BACKUP_MODEL_ID, e.g. Gemma 4 on Cloudflare)."""
+    if model == "backup":
+        provider = backup_provider()
+        if provider is None:
+            return None, "TIEBREAKER_ID is backup, but BACKUP_* is not set"
+    else:
+        provider = get_provider(model, fallback="", backup=False, attempts=attempts)
+    res, err, _ = ask(provider, prompt, images, Extraction, step, check)
     return (res.questions, None) if res is not None and err is None else (None, err or "no answer")
 
 
 def _read_again(good: list[Question], prompt: str, images: list[Path], check, max_marks: float | None, n: int,
                 ref: str, report: RunReport) -> list[Question]:
     """Second reading (pipeline/second_read.py): another model reads the page; where the two differ,
-    ARBITER_MODEL_ID reads it and its reading is used; when it cannot, the questions they differ on go to
+    TIEBREAKER_ID reads it and a question two of the three give the same is taken; what is still open,
+    ARBITER_MODEL_ID reads and its reading of the page is used; when it cannot, the open questions go to
     unsure with both readings (a later run settles them from the cache)."""
     first = answered_by()
     second, theirs, err = "", None, "no second reader"
@@ -153,6 +161,21 @@ def _read_again(good: list[Question], prompt: str, images: list[Path], check, ma
         report.add("second_reads", **record, result="agreed", marks_from_second=len(c.marks_from_second))
         return good
 
+    # A third reading: two of three decide (its free allowance is large; Flash's 20 a day are kept for
+    # what all three read differently).
+    tiebreaker, v, terr = os.environ.get("TIEBREAKER_ID", "").strip(), None, ""
+    if tiebreaker and tiebreaker not in (first, second):
+        third, terr = _read(tiebreaker, prompt, images, check, "tiebreak")
+        if third is not None:
+            v = vote(mine, [q.model_dump() for q in other], [q.model_dump() for q in validate_items(third, max_marks, n)[0]], c)
+            record["tiebreaker"] = answered_by() if tiebreaker == "backup" else tiebreaker
+            record["voted"] = v.decided
+        else:
+            terr = f"; the tie-breaker {tiebreaker} could not be asked: {terr}"[:300]
+    if v is not None and not v.open and not v.open_second:
+        report.add("second_reads", **record, result="voted", disputed=len(c.disputed) + len(c.only_second))
+        return _voted(good, other, c, v)
+
     arbiter = os.environ.get("ARBITER_MODEL_ID", "").strip()
     if arbiter and arbiter not in (first, second):
         settled, aerr = _read(arbiter, prompt, images, check, "arbiter", attempts=ARBITER_ATTEMPTS)
@@ -165,16 +188,34 @@ def _read_again(good: list[Question], prompt: str, images: list[Path], check, ma
         err = f"{arbiter} could not be asked: {aerr}"
     else:
         err = "no ARBITER_MODEL_ID to settle it" if not arbiter else f"ARBITER_MODEL_ID {arbiter} gave a reading already"
-    for i, j in c.disputed:
+    if v is None:
+        v = vote(mine, [q.model_dump() for q in other], [], c)  # no third reading: every difference is open
+        err += terr
+    else:
+        err = f"the tie-breaker {record['tiebreaker']} read it a third way; {err}"
+    for i, j in v.open:
         report.add("unsure", page_ref=ref, step="second-read", error=f"{first} and {second} read this differently; {err}",
                    raw=good[i].text, second_reading=other[j].text if j is not None else None)
-    for j in c.only_second:
+    for j in v.open_second:
         report.add("unsure", page_ref=ref, step="second-read", error=f"only {second} read this question; {err}", raw=other[j].text)
-    kept = []
-    for i, j in c.agreed:
-        kept.append(good[i].model_copy(update={"marks": other[j].marks}) if i in c.marks_from_second else good[i])
-    report.add("second_reads", **record, result="unsettled", disputed=len(c.disputed) + len(c.only_second), error=err[:200])
-    return kept
+    report.add("second_reads", **record, result="unsettled", disputed=len(v.open) + len(v.open_second), error=err[:200])
+    return _voted(good, other, c, v)
+
+
+def _voted(good: list[Question], other: list[Question], c, v) -> list[Question]:
+    """The questions kept after a second reading and a vote, in the order they are printed: the agreed
+    ones, and those two of three readings gave the same. Open ones are left out (they are in unsure)."""
+    take = {i: good[i].model_copy(update={"marks": other[j].marks}) if i in c.marks_from_second else good[i] for i, j in c.agreed}
+    take |= {i: good[i] for i in v.from_first}
+    j_of = dict(c.agreed) | {i: j for i, j in c.disputed if j is not None}
+    keyed, last = [], -1.0
+    for i in range(len(good)):  # the first reading's order, placed by the second's where it has the question
+        last = float(j_of[i]) if j_of.get(i) is not None else last + 0.001
+        if i in take:
+            keyed.append((last, 0, take[i]))
+    for j in v.from_second:
+        keyed.append((float(j), 1, other[j]))
+    return [q for _, _, q in sorted(keyed, key=lambda x: (x[0], x[1]))]
 
 
 def _extract_once(paper: Paper, images: list[Path], note: str, ref: str, max_marks: float | None, m: dict, report: RunReport) -> tuple[list[Question], bool]:

@@ -57,9 +57,10 @@ photos), the pipeline found, without any of this being hard-coded:
   day. The open Gemma 4 models answered "high demand" errors for days on the free API.
 - **Every page is read twice.** 3.5 Flash-Lite reads each page again, and the two readings are compared
   question by question (words, digits, symbols, operators and marks; not layout). Where they differ,
-  Gemini 3.5 Flash reads the page and its reading is used; until it can, those questions stay out of the
-  pack. On the hand-checked pages this caught every real misreading of the two readers that was not the
-  same in both.
+  Gemma 4 on Cloudflare's free plan reads the page a third time, and a question two of the three give
+  word for word is taken. Where all three differ, Gemini 3.5 Flash reads the page and its reading is
+  used; until it can, those questions stay out of the pack. On the hand-checked pages this caught every
+  real misreading of the two readers that was not the same in both.
 - **Gemma 4** (open weights, Apache-2.0) read the first papers on the site, the M.Tech AI&DS semesters,
   which were then checked by hand; their manifests keep those models, so the packs are rebuilt from
   the answers that were checked. Each pack names the model that read it (`harness.model`), and so does

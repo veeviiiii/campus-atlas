@@ -406,13 +406,15 @@ prints the next command.
   later: every answer already received is saved in `data/work/cache`, so only the missing ones are asked
   again.
 - **Every page is read twice** (with `SECOND_READER_ID` set, as in `.env.example`): by Gemini 3.1
-  Flash-Lite and again by 3.5 Flash-Lite. Where the two readings differ, Gemini 3.5 Flash reads the page
-  and its reading is used. Flash allows only 20 requests a day, and Google counts a try that fails with
-  "high demand" too, so it gets one try per page in a run; once they are used up, the questions the
-  readers differ on are listed under **Unsure** (step `second-read`, with both readings) and left out of
-  the pack. Run the same command the next day: everything else comes from the cache, and only those
-  pages go to Flash. The run report's **Second reading** section says how many pages agreed, were
-  settled, or still wait.
+  Flash-Lite and again by 3.5 Flash-Lite. Where the two readings differ, Gemma 4 26B on Cloudflare (the
+  free backup, `TIEBREAKER_ID=backup`) reads the page a third time, and a question two of the three
+  readings give word for word is taken. Where all three differ, Gemini 3.5 Flash reads the page and its
+  reading is used. Flash allows only 20 requests a day, and Google counts a try that fails with
+  "high demand" too, so it gets one try per page in a run; once they are used up, the questions still
+  open are listed under **Unsure** (step `second-read`, with both readings) and left out of the pack.
+  Run the same command the next day: everything else comes from the cache, and only those pages go to
+  Flash. The run report's **Second reading** section says how many pages agreed, were decided by the
+  vote, were settled by Flash, or still wait.
 - **Papers already checked by hand** (the published M.Tech AI&DS semesters) name their models in their
   manifest (`models:` with `MODEL_ID`, `FALLBACK_MODEL_ID`, `LIGHT_MODEL_ID`): they were read by Gemma 4,
   and built again they keep the cached answers the checks were made on. Leave that block out of a new

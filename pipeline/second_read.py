@@ -2,10 +2,11 @@
 
 The Flash-Lite models misread about 3 questions in 131 (20 Dec 2026: an infinity sign as alpha, a row
 of stars as dashes, a missed question), and two different models rarely make the same slip. So each page
-is read again by another model; where the two readings say the same thing the page stands, and where they
-differ a stronger model (ARBITER_MODEL_ID) reads the page and its reading is used. When it cannot be asked
-(its free quota for the day is used up), the questions the readers disagree on go to the unsure list with
-both readings, and a later run settles them from the cache.
+is read again by another model; where the two readings say the same thing the page stands. Where they
+differ, a third model (TIEBREAKER_ID) reads the page: a question two of the three readings give the same
+is taken (vote). What the vote leaves open, a stronger model (ARBITER_MODEL_ID) settles by reading the
+page; its reading is used. When it cannot be asked (its free quota for the day is used up), the questions
+still open go to the unsure list with both readings, and a later run settles them from the cache.
 
 "The same thing" ignores how it is written (LaTeX or Unicode, $ or $$, table borders, spacing, part
 labels, a marks note such as "(2.5+2.5)") and nothing that is read: words, digits, decimal points,
@@ -77,6 +78,57 @@ class Comparison:
     @property
     def same(self) -> bool:
         return not self.disputed and not self.only_second
+
+
+@dataclass
+class Vote:
+    """What a third reading decides where the first two differ (indexes into the first two readings)."""
+    from_first: list[int] = field(default_factory=list)  # disputed: the third reads it as the first did
+    from_second: list[int] = field(default_factory=list)  # the second's question, which the third reads the same
+    replaced: list[int] = field(default_factory=list)  # first's questions whose place a from_second one takes
+    open: list[tuple[int, int | None]] = field(default_factory=list)  # disputed, still open
+    open_second: list[int] = field(default_factory=list)  # only the second has it, still open
+
+    @property
+    def decided(self) -> int:
+        return len(self.from_first) + len(self.from_second)
+
+
+def vote(first: list[dict], second: list[dict], third: list[dict], c: Comparison) -> Vote:
+    """Two of three: a disputed question is taken as the first or the second reader gave it when the third
+    reading has the very same question (the same text by `canon`; where the two readers gave different
+    marks, the same marks too). A question only the second reader found is taken when the third found it
+    too. Two models seldom make the same slip, which is also why two readings that agree are kept.
+    Each question of the third reading backs one question only; those the agreed questions match are used up."""
+    t = [question_canon(q) for q in third]
+    used: set[int] = set()
+
+    def backed(q: dict, marks_matter: bool) -> bool:
+        cq = question_canon(q)
+        for k, ct in enumerate(t):
+            if k in used or ct != cq:
+                continue
+            if marks_matter and _marks(third[k]) != _marks(q):
+                continue
+            used.add(k)
+            return True
+        return False
+
+    for i, _ in c.agreed:
+        backed(first[i], False)
+    out = Vote()
+    for i, j in c.disputed:
+        marks_matter = j is not None and _marks(first[i]) != _marks(second[j])
+        if backed(first[i], marks_matter):
+            out.from_first.append(i)
+        elif j is not None and backed(second[j], marks_matter):
+            out.from_second.append(j)
+            out.replaced.append(i)
+        else:
+            out.open.append((i, j))
+    for j in c.only_second:
+        (out.from_second if backed(second[j], False) else out.open_second).append(j)
+    return out
 
 
 def compare(first: list[dict], second: list[dict]) -> Comparison:
