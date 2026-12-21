@@ -163,6 +163,7 @@ class Provider:
     name = "base"
     model = ""
     fallback = ""  # optional second open-weight model, used only when `model` keeps failing
+    last_attempts = 0  # tries for the last model there is to ask; 0 = MAX_ATTEMPTS
     backup: "Provider | None" = None  # a model on another service, asked after these two (see backup_provider)
     cached_first: tuple[str, ...] = ()  # models whose cached answers are read before `model`'s (see light_provider)
     reset_utc_hour = 0  # when its daily free quota comes back (Cloudflare: 00:00 UTC)
@@ -269,7 +270,7 @@ class Provider:
             # A model with another behind it gets two tries (the Gemma models on the Gemini API are often
             # overloaded); the last there is to ask gets six. Waiting out a per-minute limit is not a try.
             last = (svc, model) == slots[-1]
-            attempts = MAX_ATTEMPTS if last else PRIMARY_ATTEMPTS_WITH_FALLBACK
+            attempts = (self.last_attempts or MAX_ATTEMPTS) if last else PRIMARY_ATTEMPTS_WITH_FALLBACK
             attempt = waits = 0
             while attempt < attempts:
                 t0 = time.time()
@@ -395,12 +396,12 @@ def backup_provider() -> Provider | None:
 
 
 def get_provider(model: str = "", fallback: str | None = None, timeout_s: int = REQUEST_TIMEOUT_S,
-                 backup: bool = True) -> Provider:
+                 backup: bool = True, attempts: int = 0) -> Provider:
     """The provider set in .env. With `model`: one that asks that model first, then FALLBACK_MODEL_ID
     (the intake desk's DESK_MODEL_ID), or `fallback` when given; then the backup (backup_provider), unless
-    `backup` is False. One per setting, even when threads ask at once: it counts the model's failed tries
-    over all calls."""
-    key = (model, fallback, timeout_s, backup)
+    `backup` is False. `attempts` caps the tries of the last model there is to ask (0 = MAX_ATTEMPTS). One
+    per setting, even when threads ask at once: it counts the model's failed tries over all calls."""
+    key = (model, fallback, timeout_s, backup, attempts)
     with _PROVIDERS_LOCK:
         if key not in _PROVIDERS:
             kind = os.environ.get("MODEL_PROVIDER", "gemini")
@@ -411,6 +412,7 @@ def get_provider(model: str = "", fallback: str | None = None, timeout_s: int = 
                 p.fallback = fallback
             if backup:
                 p.backup = backup_provider()
+            p.last_attempts = attempts
             _PROVIDERS[key] = p
         return _PROVIDERS[key]
 

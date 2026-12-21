@@ -41,6 +41,9 @@ def canon(s: str) -> str:
     s = s or ""
     for u, w in SYMBOLS.items():
         s = s.replace(u, f" {w} " if len(w) > 1 else w)
+    s = re.sub(r"\\([%$&#_()])", r"\1", s)  # \% is %; \( \) are maths brackets, gone below with ( )
+    s = re.sub(r"\\[\[\]]", " ", s)  # \[ \] display maths
+    s = re.sub(r"(?<=\d)\s*[xX]\s*(?=\d)", " times ", s)  # 2x2, as the 2 \times 2 another reader writes
     s = re.sub(r"\\begin\{\w+\*?\}(?:\{[lcr|]*\})?|\\end\{\w+\*?\}", " ", s)  # and an array's {lrll}
     s = re.sub(r"\s*\\cdot\s*", ".", s)  # 1 \cdot 2, as the 1.2 or 1·2 another reader writes
     s = re.sub(r"\\\\|\\[,;:! ]|\\n(?![A-Za-z])", " ", s)  # a LaTeX line break, a space, a "\n" written out
@@ -50,7 +53,7 @@ def canon(s: str) -> str:
     s = re.sub(r"^\s*\|?[\s:|-]+\|?\s*$", " ", s, flags=re.M)  # a table's |---|:---| row
     s = s.lower()
     s = re.sub(r"(?<!\d)\.|\.(?!\d)", "", s)  # full stops and dots; a decimal point (8.7) stays
-    s = re.sub(r"[\s$|{}&~,;:'\"`‘’“”]", "", s)
+    s = re.sub(r"[\s$|{}()&~,;:'\"`‘’“”]", "", s)  # and round brackets, which one reader adds round a list
     return s.replace("_", "").replace("^", "")
 
 

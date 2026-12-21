@@ -217,6 +217,13 @@ class BusyModel(unittest.TestCase):
         self.assertEqual(len(made), 1)
         self.assertTrue(all(p is made[0] for p in got))
 
+    def test_a_cap_on_tries_for_a_model_that_has_none_behind_it(self):
+        p = Busy(down={"main"}, fallback="")
+        p.last_attempts = 1  # the arbiter: a failed try counts against its free daily quota too
+        with self.assertRaises(RuntimeError):
+            p.generate("q-capped")
+        self.assertEqual((p.asked, self.slept), (["main"], []))
+
     def test_an_error_that_retrying_cannot_fix_is_raised_at_once(self):
         class Refused(Busy):
             def _generate(self, prompt, images, model, temperature):

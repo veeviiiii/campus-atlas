@@ -115,9 +115,15 @@ def second_reader_ids() -> list[str]:
     return list(dict.fromkeys(x for x in (first, os.environ.get("MODEL_ID", ""), os.environ.get("FALLBACK_MODEL_ID", "")) if x))
 
 
-def _read(model: str, prompt: str, images: list[Path], check, step: str) -> tuple[list[dict] | None, str | None]:
+# Tries per page for the arbiter. Google counts a failed try ("high demand", 503) against a free daily
+# quota too: with 6 tries a page, 4 pages used up 3.5 Flash's 20 a day on 21 Dec 2026 without one answer.
+# A page it could not read waits in unsure for the next run.
+ARBITER_ATTEMPTS = 1
+
+
+def _read(model: str, prompt: str, images: list[Path], check, step: str, attempts: int = 0) -> tuple[list[dict] | None, str | None]:
     """One reading by exactly this model (no fallback, no backup): the questions as dicts, or the error."""
-    res, err, _ = ask(get_provider(model, fallback="", backup=False), prompt, images, Extraction, step, check)
+    res, err, _ = ask(get_provider(model, fallback="", backup=False, attempts=attempts), prompt, images, Extraction, step, check)
     return (res.questions, None) if res is not None and err is None else (None, err or "no answer")
 
 
@@ -149,7 +155,7 @@ def _read_again(good: list[Question], prompt: str, images: list[Path], check, ma
 
     arbiter = os.environ.get("ARBITER_MODEL_ID", "").strip()
     if arbiter and arbiter not in (first, second):
-        settled, aerr = _read(arbiter, prompt, images, check, "arbiter")
+        settled, aerr = _read(arbiter, prompt, images, check, "arbiter", attempts=ARBITER_ATTEMPTS)
         if settled is not None:
             final, bad = validate_items(settled, max_marks, n)
             for raw, e in bad:

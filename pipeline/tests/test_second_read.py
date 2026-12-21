@@ -29,6 +29,11 @@ class Canon(unittest.TestCase):
             ("| x | 1 |\n|---|---|\n| y | 2 |", "| x | 1 |\n| :--- | :--- |\n| y | 2 |"),
             ("**Demand** 7", "Demand 7"),
             ("highest to lowest-\\n&&, +=", "highest to lowest- &&,+="),
+            # seen on the MBA papers (21 Dec 2026): the same question, flagged as two readings
+            (r"at $10$, $12$ and $15\%$ per annum", "at 10, 12 and 15% per annum"),
+            ("prepare 2x2 tables", r"prepare $2 \times 2$ tables"),
+            ("judge scores 1st judge 10 6", "judge scores (1st judge 10 6)"),
+            (r"\(x + 1\)", "x + 1"),
         ]
         for a, b in same:
             self.assertEqual(canon(a), canon(b), (a, b))
@@ -42,6 +47,9 @@ class Canon(unittest.TestCase):
             ("#include<stdio.h>", "#include<stdlo.h>"),
             (r"$\oint_C F$", r"$\int_C F$"),
             ("abcdefg", "abcdef"),
+            ("1 2785 690", "1 2783 690"),
+            ("contributes 10% of", "contribute 10% of"),
+            ("$[a, b)$", "$[a, b]$"),
         ]
         for a, b in differ:
             self.assertNotEqual(canon(a), canon(b), (a, b))
@@ -91,11 +99,19 @@ class ReadAgain(unittest.TestCase):
 
     FIRST = [q("What is a BJT?", 5), q("Evaluate $\\int_0^\\infty e^{-x} dx$", 5)]
 
+    def provider(self, models: dict):
+        self.attempts = {}
+
+        def get(model, fallback=None, backup=True, attempts=0):
+            self.attempts[model] = attempts
+            return models[model]
+        return get
+
     def run_page(self, models: dict, arbiter="flash"):
         self.report = RunReport(subjects=["s"])
         env = {"SECOND_READER_ID": "lite2", "MODEL_ID": "lite1", "FALLBACK_MODEL_ID": "lite2", "ARBITER_MODEL_ID": arbiter}
         with mock.patch.dict(os.environ, env), mock.patch.object(extract, "answered_by", lambda: "lite1"), \
-             mock.patch.object(extract, "get_provider", lambda model, fallback=None, backup=True: models[model]):
+             mock.patch.object(extract, "get_provider", self.provider(models)):
             good = [Question.model_validate(x) for x in self.FIRST]
             return extract._read_again(good, "prompt", [], None, 20, 1, "p.pdf#p1", self.report)
 
@@ -110,6 +126,8 @@ class ReadAgain(unittest.TestCase):
         got = self.run_page({"lite2": FakeModel([q("What is a BJT?", 5), q("Evaluate $\\int_0^a e^{-x} dx$", 5)]), "flash": flash})
         self.assertEqual(got[1].text, "Evaluate $\\int_0^{\\infty} e^{-x}\\,dx$")
         self.assertEqual(flash.asked, ["arbiter"])
+        # one try a page: a failed try ("high demand") counts against its 20 a day too
+        self.assertEqual(self.attempts["flash"], 1)
         r = self.report.second_reads[0]
         self.assertEqual((r["result"], r["first"], r["second"], r["arbiter"], r["disputed"]), ("settled", "lite1", "lite2", "flash", 1))
 
