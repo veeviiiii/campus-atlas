@@ -10,6 +10,7 @@ from pipeline.corrections import Corrections, apply as apply_corrections, audit_
 from pipeline.manifest import exam_kind, exam_order, is_undated, load_manifest, page_infos, sessions, work_dir
 from pipeline.match import group_subject
 from pipeline.providers import CALLS, ROOT, get_provider, light_provider
+from pipeline.report import second_reading_summary
 from pipeline.repeats import find_repeats
 
 MIDS = {"mst1", "mst2", "mst3"}
@@ -212,6 +213,7 @@ def build_subject(m: dict, sid: str, workers: int, corr: Corrections | None = No
         "corrections": [{**a, "subject": sid} for a in applied],
         "audited_questions": audited_questions,
         "pages": pages,
+        "second_reads": ex.get("second_reads", []),
     }
     return subject, unsure, harness
 
@@ -220,7 +222,7 @@ def build_pack(manifest_path: Path, workers: int = 4) -> Path:
     m = load_manifest(manifest_path)
     subjects, unsure, dropped, disagreements, judged, papers = [], [], [], [], [], 0
     corr = load_corrections(m["_dir"])  # human fixes to what the model read; None when there is no file
-    applied, audited_questions, pages = [], 0, set()
+    applied, audited_questions, pages, second_reads = [], 0, set(), []
     if corr:
         unsure += [{"subject": "", "page_ref": "", "step": "corrections", "error": x, "raw": ""} for x in unknown_pages(corr, m)]
     sids = []
@@ -241,6 +243,7 @@ def build_pack(manifest_path: Path, workers: int = 4) -> Path:
         applied += h["corrections"]
         audited_questions += h["audited_questions"]
         pages |= h["pages"]
+        second_reads += h["second_reads"]
 
     all_q = [q for s in subjects for u in s["units"] for t in u["topics"] for q in t["questions"]]
     # End Sem questions that came back from an earlier paper in the pack (repeat links always point back in time)
@@ -271,10 +274,14 @@ def build_pack(manifest_path: Path, workers: int = 4) -> Path:
             "fallback_model": p.fallback or None,
             # the quick checks (page orientation, header, bleed-through) ask this model first, MODEL_ID behind it
             "light_model": None if light_provider() is p else light_provider().model,
+            # asked after both Gemini models (BACKUP_MODEL_ID, on another service); only when one is set
+            **({"backup_model": p.backup.model} if p.backup else {}),
             "embedding_model": "all-MiniLM-L6-v2",
             "dropped_bleed_through": dropped,
             "manifest_disagreements": disagreements,
             "repeat_judgements": judged,
+            # each page read by two models (SECOND_READER_ID); where they differed, ARBITER_MODEL_ID read it
+            **({"second_reading": second_reading_summary(second_reads)} if second_reads else {}),
         },
     }
     if corr:

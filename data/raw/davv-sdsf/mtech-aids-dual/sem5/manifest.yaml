@@ -17,6 +17,16 @@
 
 schema_version: "1.0"
 
+# These papers were read by Gemma 4 and then checked by hand against the photos (corrections.yaml).
+# Built again, they keep the answers those checks were made on (cached), and the pack still names the
+# models that read them. New papers elsewhere are read with .env's MODEL_ID. A page added here is read by
+# these models too; to read the whole semester again with another model, remove this block and check
+# the corrections again.
+models:
+  MODEL_ID: gemma-4-31b-it
+  FALLBACK_MODEL_ID: gemma-4-26b-a4b-it
+  LIGHT_MODEL_ID: gemma-4-31b-it
+
 college:
   id: davv-sdsf
   name: School of Data Science & Forecasting, DAVV

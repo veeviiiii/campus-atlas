@@ -1,12 +1,14 @@
 """Harness steps 2-4: orient each page, read its header, extract the questions of each paper."""
 
+import os
 from pathlib import Path
 
 from PIL import Image
 
 from pipeline.manifest import PageInfo, Paper, exam_kind, exam_name, match_exam, match_subject, subject_name
-from pipeline.providers import get_provider, light_provider
+from pipeline.providers import answered_by, backup_provider, get_provider, light_provider
 from pipeline.report import RunReport
+from pipeline.second_read import compare, vote
 from pipeline.validate import Extraction, Header, Orientation, Question, ask, validate_items
 
 
@@ -100,6 +102,122 @@ def read_header(page: PageInfo, image: Path, m: dict, report: RunReport) -> Head
 PAGE_NOTE = "\n\nNote: this image is page {k} of {n} of the same paper. It may start or end in the middle of a question."
 
 
+# Off for a manifest that pins its models (build_pack): those pages were read once and checked by hand.
+SECOND_READING = True
+
+
+def second_reader_ids() -> list[str]:
+    """Who may read a page again, in order: SECOND_READER_ID, then MODEL_ID and FALLBACK_MODEL_ID (the
+    one that gave the first reading is skipped). Empty without SECOND_READER_ID: no second reading."""
+    first = os.environ.get("SECOND_READER_ID", "").strip()
+    if not first:
+        return []
+    return list(dict.fromkeys(x for x in (first, os.environ.get("MODEL_ID", ""), os.environ.get("FALLBACK_MODEL_ID", "")) if x))
+
+
+# Tries per page for the arbiter. Google counts a failed try ("high demand", 503) against a free daily
+# quota too: with 6 tries a page, 4 pages used up 3.5 Flash's 20 a day on 21 Dec 2026 without one answer.
+# A page it could not read waits in unsure for the next run.
+ARBITER_ATTEMPTS = 1
+
+
+def _read(model: str, prompt: str, images: list[Path], check, step: str, attempts: int = 0) -> tuple[list[dict] | None, str | None]:
+    """One reading by exactly this model (no fallback, no backup): the questions as dicts, or the error.
+    "backup" is the backup service's model (BACKUP_MODEL_ID, e.g. Gemma 4 on Cloudflare)."""
+    if model == "backup":
+        provider = backup_provider()
+        if provider is None:
+            return None, "TIEBREAKER_ID is backup, but BACKUP_* is not set"
+    else:
+        provider = get_provider(model, fallback="", backup=False, attempts=attempts)
+    res, err, _ = ask(provider, prompt, images, Extraction, step, check)
+    return (res.questions, None) if res is not None and err is None else (None, err or "no answer")
+
+
+def _read_again(good: list[Question], prompt: str, images: list[Path], check, max_marks: float | None, n: int,
+                ref: str, report: RunReport) -> list[Question]:
+    """Second reading (pipeline/second_read.py): another model reads the page; where the two differ,
+    TIEBREAKER_ID reads it and a question two of the three give the same is taken; what is still open,
+    ARBITER_MODEL_ID reads and its reading of the page is used; when it cannot, the open questions go to
+    unsure with both readings (a later run settles them from the cache)."""
+    first = answered_by()
+    second, theirs, err = "", None, "no second reader"
+    for model in (x for x in second_reader_ids() if x != first):
+        theirs, err = _read(model, prompt, images, check, "second-read")
+        if theirs is not None:
+            second = model
+            break
+    record = {"page_ref": ref, "first": first, "second": second or None, "questions": len(good)}
+    if theirs is None:
+        report.add("second_reads", **record, result="read once", error=(err or "")[:200])
+        return good
+    other, _ = validate_items(theirs, max_marks, n)
+    mine = [q.model_dump() for q in good]
+    c = compare(mine, [q.model_dump() for q in other])
+    if c.same:
+        for i, j in c.agreed:  # marks one reading took from a section heading
+            if i in c.marks_from_second:
+                good[i] = good[i].model_copy(update={"marks": other[j].marks})
+        report.add("second_reads", **record, result="agreed", marks_from_second=len(c.marks_from_second))
+        return good
+
+    # A third reading: two of three decide (its free allowance is large; Flash's 20 a day are kept for
+    # what all three read differently).
+    tiebreaker, v, terr = os.environ.get("TIEBREAKER_ID", "").strip(), None, ""
+    if tiebreaker and tiebreaker not in (first, second):
+        third, terr = _read(tiebreaker, prompt, images, check, "tiebreak")
+        if third is not None:
+            v = vote(mine, [q.model_dump() for q in other], [q.model_dump() for q in validate_items(third, max_marks, n)[0]], c)
+            record["tiebreaker"] = answered_by() if tiebreaker == "backup" else tiebreaker
+            record["voted"] = v.decided
+        else:
+            terr = f"; the tie-breaker {tiebreaker} could not be asked: {terr}"[:300]
+    if v is not None and not v.open and not v.open_second:
+        report.add("second_reads", **record, result="voted", disputed=len(c.disputed) + len(c.only_second))
+        return _voted(good, other, c, v)
+
+    arbiter = os.environ.get("ARBITER_MODEL_ID", "").strip()
+    if arbiter and arbiter not in (first, second):
+        settled, aerr = _read(arbiter, prompt, images, check, "arbiter", attempts=ARBITER_ATTEMPTS)
+        if settled is not None:
+            final, bad = validate_items(settled, max_marks, n)
+            for raw, e in bad:
+                report.add("unsure", page_ref=ref, step="validate", error=e, raw=raw.get("text", raw))
+            report.add("second_reads", **record, result="settled", arbiter=arbiter, disputed=len(c.disputed) + len(c.only_second))
+            return final
+        err = f"{arbiter} could not be asked: {aerr}"
+    else:
+        err = "no ARBITER_MODEL_ID to settle it" if not arbiter else f"ARBITER_MODEL_ID {arbiter} gave a reading already"
+    if v is None:
+        v = vote(mine, [q.model_dump() for q in other], [], c)  # no third reading: every difference is open
+        err += terr
+    else:
+        err = f"the tie-breaker {record['tiebreaker']} read it a third way; {err}"
+    for i, j in v.open:
+        report.add("unsure", page_ref=ref, step="second-read", error=f"{first} and {second} read this differently; {err}",
+                   raw=good[i].text, second_reading=other[j].text if j is not None else None)
+    for j in v.open_second:
+        report.add("unsure", page_ref=ref, step="second-read", error=f"only {second} read this question; {err}", raw=other[j].text)
+    report.add("second_reads", **record, result="unsettled", disputed=len(v.open) + len(v.open_second), error=err[:200])
+    return _voted(good, other, c, v)
+
+
+def _voted(good: list[Question], other: list[Question], c, v) -> list[Question]:
+    """The questions kept after a second reading and a vote, in the order they are printed: the agreed
+    ones, and those two of three readings gave the same. Open ones are left out (they are in unsure)."""
+    take = {i: good[i].model_copy(update={"marks": other[j].marks}) if i in c.marks_from_second else good[i] for i, j in c.agreed}
+    take |= {i: good[i] for i in v.from_first}
+    j_of = dict(c.agreed) | {i: j for i, j in c.disputed if j is not None}
+    keyed, last = [], -1.0
+    for i in range(len(good)):  # the first reading's order, placed by the second's where it has the question
+        last = float(j_of[i]) if j_of.get(i) is not None else last + 0.001
+        if i in take:
+            keyed.append((last, 0, take[i]))
+    for j in v.from_second:
+        keyed.append((float(j), 1, other[j]))
+    return [q for _, _, q in sorted(keyed, key=lambda x: (x[0], x[1]))]
+
+
 def _extract_once(paper: Paper, images: list[Path], note: str, ref: str, max_marks: float | None, m: dict, report: RunReport) -> tuple[list[Question], bool]:
     prompt = EXTRACT_PROMPT.format(n=len(images), subject=subject_name(m, paper.subject), exam=exam_name(m, paper.exam)) + note
     n = len(paper.pages)  # one page of a longer paper may be numbered "page k of n"; extract_paper renumbers it
@@ -118,6 +236,8 @@ def _extract_once(paper: Paper, images: list[Path], note: str, ref: str, max_mar
     good, bad = validate_items(res.questions, max_marks, n)
     for raw, e in bad:
         report.add("unsure", page_ref=ref, step="validate", error=e, raw=raw.get("text", raw))
+    if SECOND_READING and good:
+        good = _read_again(good, prompt, images, check, max_marks, n, ref, report)
     return good, retried
 
 

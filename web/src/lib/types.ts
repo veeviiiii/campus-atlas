@@ -93,6 +93,22 @@ export interface Pack {
     fallback_model?: string | null;
     /** Asked first for the quick checks (page orientation, header, bleed-through); null: `model` did them. */
     light_model?: string | null;
+    /** Asked when both Gemini models refused (BACKUP_MODEL_ID, on another service); absent when none was set. */
+    backup_model?: string;
+    /** Each page read by two models; where they differed, a third voted and an arbiter read what was still open. Absent when pages were read once. */
+    second_reading?: {
+      readers: string[];
+      tiebreaker?: string[];
+      arbiter: string[];
+      pages: number;
+      agreed: number;
+      voted?: number;
+      settled: number;
+      unsettled: number;
+      read_once: number;
+      questions_voted?: number;
+      marks_from_one_reader: number;
+    };
     embedding_model?: string;
     eval?: { found: number; expected: number; misses: number[]; source: string };
     /** A second reader's check of every question against its page photo. `proposed`: fixes still waiting for a person. */

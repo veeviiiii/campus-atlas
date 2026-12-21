@@ -24,6 +24,33 @@ export interface HomeSummary {
   /** A second reader's check of the questions against their page photos. Said only when every pack
    *  has been checked and none of its proposed fixes still waits for a person. */
   audited: { questions: number; fixed: number } | null;
+  /** Who read the questions of the packs on the site (each pack's harness.model): the sentence's subject,
+   *  "Gemma 4, an open-weight model, reads", and whether every one of them is open weights. */
+  reading: { say: string; open: boolean };
+}
+
+export interface Reader {
+  name: string;
+  open: boolean;
+}
+
+/** "gemma-4-31b-it" -> Gemma 4 (open weights), "gemini-3.5-flash" -> Gemini 3.5 Flash; anything else by its id. */
+export function readerOf(model: string): Reader {
+  if (/^gemma-4\b/.test(model)) return { name: "Gemma 4", open: true };
+  const gemini = /^gemini-([\d.]+)-(flash|pro)(-lite)?\b/.exec(model);
+  if (gemini) return { name: `Gemini ${gemini[1]} ${gemini[2] === "pro" ? "Pro" : "Flash"}${gemini[3] ? "-Lite" : ""}`, open: false };
+  return { name: model, open: false };
+}
+
+/** The sentence's subject: "Gemma 4, an open-weight model, reads", "Gemma 4 (open weights) and Gemini 3.5 Flash read". */
+export function readersSay(readers: Reader[]): string {
+  if (readers.length === 0) return "An AI model reads";
+  if (readers.length === 1) {
+    const [r] = readers;
+    return r.open ? `${r.name}, an open-weight model, reads` : `${r.name}, Google's AI model, reads`;
+  }
+  const names = readers.map((r) => (r.open ? `${r.name} (open weights)` : r.name));
+  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]} read`;
 }
 
 const round = (x: number) => Math.round(x * 100) / 100; // a hundredth of a degree is far below a pixel
@@ -89,5 +116,14 @@ export function homeSummary(entries: PackEntry[]): HomeSummary {
       dropped: total("dropped_bleed_through"),
     },
     checked: evalPack && result ? { course: evalPack.course.name, expected: result.expected, found: result.found } : null,
+    reading: reading(entries),
   };
+}
+
+function reading(entries: PackEntry[]): HomeSummary["reading"] {
+  const models = entries.flatMap((e) => (e.pack.harness?.model ? [e.pack.harness.model] : []));
+  const readers = [...new Map(models.map(readerOf).map((r) => [r.name, r])).values()].sort(
+    (a, b) => Number(b.open) - Number(a.open) || a.name.localeCompare(b.name),
+  );
+  return { say: readersSay(readers), open: readers.length > 0 && readers.every((r) => r.open) };
 }
