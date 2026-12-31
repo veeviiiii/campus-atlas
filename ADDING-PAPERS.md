@@ -420,6 +420,9 @@ prints the next command.
   and built again they keep the cached answers the checks were made on. Leave that block out of a new
   manifest.
 - Re-running after fixing the manifest is cheap for the same reason.
+- **What to run next:** `.venv/Scripts/python -m pipeline.todo` lists every semester as new, changed since
+  its last run, waiting for Flash, done, or one you have to fix first, and names the one to run. It makes no
+  model calls.
 
 ## 8. Check the result
 

@@ -1,5 +1,6 @@
 import unittest
 
+from pipeline import validate
 from pipeline.validate import Orientation, Question, ask, parse_json, validate_items
 
 
@@ -144,6 +145,17 @@ class LatexBackslash(unittest.TestCase):
         validate.REPAIR_LATEX = False
         self.addCleanup(setattr, validate, "REPAIR_LATEX", True)
         self.assertEqual(parse_json(r'{"t": "\frac"}')["t"], "\x0crac")  # as it was read before the repair
+
+
+class BareList(unittest.TestCase):
+    def test_questions_without_their_wrapper_are_read(self):
+        value, err = validate._check('```json\n[{"text": "What is a BJT?"}]\n```', validate.Extraction, None)
+        self.assertIsNone(err)
+        self.assertEqual(value.questions, [{"text": "What is a BJT?"}])
+
+    def test_only_for_questions(self):
+        self.assertIsNone(validate._check("[1, 2]", validate.Belongs, None)[0])
+        self.assertIsNone(validate._check('["a"]', validate.Extraction, None)[0])
 
 
 if __name__ == "__main__":

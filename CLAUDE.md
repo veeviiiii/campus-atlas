@@ -104,6 +104,8 @@ A. pipeline/ (Python 3.11, .venv): the PYQ Trust Harness. Raw PDFs + manifest ->
    three give word for word is taken; what all three read differently, Gemini 3.5 Flash reads (one try a
    page: a failed try counts against its 20 a day) and its reading is used, and when it cannot be asked
    those questions wait in the unsure list for the next run. Counted in harness.second_reading.
+   `python -m pipeline.todo` says which semester to run next (no model calls); the maintainer's daily task asks
+   before it runs that one, and never commits or publishes.
    The published M.Tech AI&DS packs were read by Gemma 4 and checked by hand: their manifests pin those
    models (`models:`), so they are rebuilt from the cached answers they were checked on. An optional backup on another service (BACKUP_* in .env: Gemma 4 26B
    on Cloudflare Workers AI's free plan) takes the calls both Gemini API models refuse; the intake desk never

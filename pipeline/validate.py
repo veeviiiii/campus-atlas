@@ -162,7 +162,10 @@ def _loads(t: str) -> Any:
 
 def _check(reply: str, model_cls: type[M], extra: Callable[[M], str | None] | None) -> tuple[M | None, str | None]:
     try:
-        value = model_cls.model_validate(parse_json(reply))
+        data = parse_json(reply)
+        if model_cls is Extraction and isinstance(data, list):  # the questions without {"questions": ...} round them
+            data = {"questions": data}  # (3.5 Flash, 24 Dec 2026); each one is still checked on its own
+        value = model_cls.model_validate(data)
     except (json.JSONDecodeError, ValidationError) as e:
         return None, str(e).replace("\n", " ")[:600]
     return value, (extra(value) if extra else None)
