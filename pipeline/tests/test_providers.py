@@ -148,7 +148,7 @@ class BusyModel(unittest.TestCase):
         p.asked.clear()
         self.assertEqual(p.generate("q7"), '{"from": "main"}')
         self.assertEqual(p.asked, ["main"])
-        self.assertEqual(p._rest_s, providers.REST_S)  # its answer resets the rest
+        self.assertEqual(p._state("main")["rest_s"], providers.REST_S)  # its answer resets the rest
 
     def test_a_main_model_that_fails_now_and_then_is_not_rested(self):
         class FirstTryBusy(Busy):  # every call: the first try is refused, the second answered
@@ -162,7 +162,7 @@ class BusyModel(unittest.TestCase):
         for k in range(6):
             self.assertEqual(p.generate(f"q{k}"), '{"from": "main"}')
         self.assertEqual(p.asked, ["main", "main"] * 6)
-        self.assertEqual(p._rest_until, 0.0)
+        self.assertEqual(p._state("main")["until"], 0.0)
 
     def test_rests_grow_to_a_limit(self):
         p = Busy(down={"main"})
@@ -170,7 +170,7 @@ class BusyModel(unittest.TestCase):
             p.generate(f"a{k}")
             p.generate(f"b{k}")
             self.clock[0] += providers.MAX_REST_S + 1
-        self.assertEqual(p._rest_s, providers.MAX_REST_S)
+        self.assertEqual(p._state("main")["rest_s"], providers.MAX_REST_S)
 
     def test_a_resting_main_model_is_still_the_last_resort(self):
         p = Busy(down={"main"})
@@ -211,11 +211,18 @@ class BusyModel(unittest.TestCase):
                 made.append(self)
 
         with mock.patch.object(providers, "GeminiProvider", Slow), mock.patch.dict(providers._PROVIDERS, clear=True), \
-                mock.patch.dict(os.environ, {"MODEL_PROVIDER": "gemini"}):
+                mock.patch.object(providers, "_BACKUP", [None]), mock.patch.dict(os.environ, {"MODEL_PROVIDER": "gemini"}):
             with ThreadPoolExecutor(max_workers=4) as pool:
                 got = list(pool.map(lambda _: providers.get_provider(), range(4)))
         self.assertEqual(len(made), 1)
         self.assertTrue(all(p is made[0] for p in got))
+
+    def test_a_cap_on_tries_for_a_model_that_has_none_behind_it(self):
+        p = Busy(down={"main"}, fallback="")
+        p.last_attempts = 1  # the arbiter: a failed try counts against its free daily quota too
+        with self.assertRaises(RuntimeError):
+            p.generate("q-capped")
+        self.assertEqual((p.asked, self.slept), (["main"], []))
 
     def test_an_error_that_retrying_cannot_fix_is_raised_at_once(self):
         class Refused(Busy):
@@ -245,6 +252,7 @@ class LightChecks(unittest.TestCase):
 
     def env(self, **values):
         patches = [mock.patch.object(providers, "GeminiProvider", FakeGemini), mock.patch.dict(providers._PROVIDERS, clear=True),
+                   mock.patch.object(providers, "_BACKUP", [None]),  # none unless a test sets one
                    mock.patch.dict(os.environ, {"MODEL_PROVIDER": "gemini", "MODEL_ID": "main", "FALLBACK_MODEL_ID": "spare"})]
         for p in patches:
             p.start()
@@ -312,6 +320,317 @@ class Cached(unittest.TestCase):
         quick.cached_first = ("main", "spare")
         self.assertTrue(quick.is_cached("q2"))
         self.assertEqual((quick.generate("q2"), quick.generate("q3"), quick.asked), ('{"from": "spare"}', '{"from": "quick"}', ["quick"]))
+
+
+class Cloud(providers.Provider):
+    """The backup on another service: answers, or raises `error`. Writes who was asked into `asked`."""
+
+    name = "cloud"
+
+    def __init__(self, asked: list, error: str = ""):
+        self.model, self.asked, self.error = "backup", asked, error
+
+    def _generate(self, prompt, images, model, temperature):
+        self.asked.append(model)
+        if self.error:
+            raise RuntimeError(self.error)
+        return '{"from": "backup"}'
+
+
+USED_UP_ERROR = ("RateLimitError: Error code: 429 - {'errors': [{'message': 'AiError: 3036: You have used up your daily free "
+                 "allocation of 10,000 neurons. Please upgrade to Cloudflare\\'s Workers Paid plan', 'code': 3036}]}")
+
+
+class BackupService(unittest.TestCase):
+    """BACKUP_* in .env: a model on another service, asked when both Gemini models refuse."""
+
+    def setUp(self):
+        self.cache = tempfile.TemporaryDirectory()
+        self.addCleanup(self.cache.cleanup)
+        self.clock, self.slept, self.logged = [1000.0], [], []
+        patches = [
+            mock.patch.dict(providers._USED_UP, clear=True),
+            mock.patch.object(providers, "CACHE_DIR", Path(self.cache.name)),
+            mock.patch.object(providers.time, "sleep", self.slept.append),
+            mock.patch.object(providers.time, "monotonic", lambda: self.clock[0]),
+            mock.patch.object(providers, "log", self.logged.append),
+        ]
+        for p in patches:
+            p.start()
+            self.addCleanup(p.stop)
+
+    def busy(self, down=("main", "spare"), error=""):
+        p = Busy(down=set(down))
+        p.backup = Cloud(p.asked, error)
+        return p
+
+    def test_two_tries_each_then_the_backup(self):
+        p = self.busy()
+        self.assertEqual(p.generate("q1"), '{"from": "backup"}')
+        self.assertEqual(p.asked, ["main", "main", "spare", "spare", "backup"])
+        self.assertEqual(self.slept, [5, 5])  # no wait before the next model
+
+    def test_the_backup_is_not_asked_while_a_gemini_model_answers(self):
+        p = self.busy(down=("main",))
+        self.assertEqual(p.generate("q1"), '{"from": "spare"}')
+        self.assertEqual(p.asked, ["main", "main", "spare"])
+
+    def test_two_gemini_models_that_keep_failing_both_rest(self):
+        p = self.busy()
+        p.generate("q1")
+        p.generate("q2")  # four failed tries in a row each: both rest
+        p.asked.clear()
+        p.generate("q3")
+        self.assertEqual(p.asked, ["backup"])
+        self.assertTrue(any("main keeps failing: asking spare first" in m for m in self.logged))
+        self.assertTrue(any("spare keeps failing: asking backup first" in m for m in self.logged))
+        self.clock[0] += providers.REST_S + 1
+        p.down.clear()  # Google answers again
+        p.asked.clear()
+        self.assertEqual(p.generate("q4"), '{"from": "main"}')
+        self.assertEqual(p.asked, ["main"])
+
+    def test_the_backup_is_the_last_resort_with_six_tries(self):
+        p = self.busy(error="ServerError: 503 UNAVAILABLE.")
+        with self.assertRaises(RuntimeError):
+            p.generate("q1")
+        self.assertEqual(p.asked, ["main", "main", "spare", "spare"] + ["backup"] * providers.MAX_ATTEMPTS)
+
+    def test_an_allowance_used_up_for_the_day_is_not_asked_again(self):
+        p = self.busy(error=USED_UP_ERROR)
+        with self.assertRaises(RuntimeError):
+            p.generate("q1")
+        self.assertEqual(p.asked, ["main", "main", "spare", "spare", "backup"])  # once, not six times
+        until = providers._USED_UP[("cloud", "backup")]
+        self.assertEqual(until % 86400, 0)  # 00:00 UTC
+        self.assertTrue(0 < until - time.time() <= 86400)
+        self.assertTrue(any("free quota for today is used up" in m for m in self.logged))
+        p.asked.clear()
+        p.down = {"main"}
+        self.assertEqual(p.generate("q2"), '{"from": "spare"}')  # as before there was a backup
+        self.assertNotIn("backup", p.asked)
+        p.down = {"main", "spare"}
+        p.asked.clear()
+        with self.assertRaises(RuntimeError):
+            p.generate("q3")
+        self.assertEqual(p.asked.count("spare"), providers.MAX_ATTEMPTS)  # the last there is to ask again
+        self.assertNotIn("backup", p.asked)
+
+    def test_a_used_up_error_from_gemini_is_only_a_busy_model(self):
+        class Quota(Busy):
+            def _generate(self, prompt, images, model, temperature):
+                self.asked.append(model)
+                raise RuntimeError("ClientError: 429 RESOURCE_EXHAUSTED. daily free allocation")
+
+        p = Quota(down=set())
+        p.backup = Cloud(p.asked)
+        self.assertEqual(p.generate("q1"), '{"from": "backup"}')
+        self.assertFalse(p.used_up("main"))
+
+    def test_answers_are_cached_per_service_and_a_gemini_answer_is_read_first(self):
+        self.busy(down=()).generate("q1")  # Gemini's answer, which a pack may already use
+        p = self.busy()
+        self.assertEqual(p.generate("q1"), '{"from": "main"}')
+        self.assertEqual(p.asked, [])
+        self.assertEqual(p.generate("q2"), '{"from": "backup"}')
+        again = self.busy()
+        self.assertTrue(again.is_cached("q2"))
+        self.assertEqual(again.generate("q2"), '{"from": "backup"}')
+        self.assertEqual(again.asked, [])
+        self.assertFalse(Busy(down=set()).is_cached("q2"))  # no backup set: its answers are not read
+        name = again._cache_files("q2", [])[("cloud", "backup")].name
+        self.assertIn(name, {f.name for f in Path(self.cache.name).iterdir()})
+
+
+class FakeCloudflare(providers.Provider):
+    """OpenAICompatibleProvider without the SDK: what it was made with."""
+
+    name = "openai_compatible"
+
+    def __init__(self, timeout_s, base_url="", api_key="", model="", max_tokens=None, sdk_retries=2):
+        self.model, self.made_with = model, (timeout_s, base_url, api_key, max_tokens, sdk_retries)
+
+
+class BackupFromEnv(unittest.TestCase):
+    CLOUD = {"BACKUP_BASE_URL": "https://api.cloudflare.com/client/v4/accounts/abc/ai/v1", "BACKUP_API_KEY": "token",
+             "BACKUP_MODEL_ID": "@cf/google/gemma-4-26b-a4b-it"}
+
+    def env(self, **values):
+        patches = [mock.patch.object(providers, "GeminiProvider", FakeGemini), mock.patch.object(providers, "OpenAICompatibleProvider", FakeCloudflare),
+                   mock.patch.dict(providers._PROVIDERS, clear=True), mock.patch.object(providers, "_BACKUP", []),
+                   mock.patch.dict(os.environ, {"MODEL_PROVIDER": "gemini", "MODEL_ID": "main", "FALLBACK_MODEL_ID": "spare"})]
+        for p in patches:
+            p.start()
+            self.addCleanup(p.stop)
+        for k in (*self.CLOUD, "LIGHT_MODEL_ID"):
+            os.environ.pop(k, None)
+        os.environ.update(values)
+
+    def test_the_pipeline_asks_the_backup_and_the_desk_never_does(self):
+        self.env(**self.CLOUD)
+        main, light = providers.get_provider(), providers.light_provider()
+        self.assertEqual(main.backup.model, "@cf/google/gemma-4-26b-a4b-it")
+        self.assertIs(light.backup, main.backup)  # one: both learn when its allowance is used up
+        self.assertEqual(main.backup.made_with, (providers.REQUEST_TIMEOUT_S, self.CLOUD["BACKUP_BASE_URL"], "token",
+                                                 providers.BACKUP_MAX_TOKENS, 0))
+        self.assertIsNone(providers.get_provider("flash", backup=False).backup)
+
+    def test_no_backup_unless_all_three_are_set(self):
+        for missing in self.CLOUD:
+            with self.subTest(missing=missing):
+                self.env(**{k: v for k, v in self.CLOUD.items() if k != missing})
+                self.assertIsNone(providers.get_provider().backup)
+
+
+class OpenAIStyleAnswer(unittest.TestCase):
+    """What OpenAICompatibleProvider makes of the endpoint's reply."""
+
+    def provider(self, finish_reason, max_tokens):
+        reply = mock.Mock(choices=[mock.Mock(finish_reason=finish_reason, message=mock.Mock(content='{"ok": true}'))])
+        p = object.__new__(providers.OpenAICompatibleProvider)
+        p.max_tokens, p.client = max_tokens, mock.Mock()
+        p.client.chat.completions.create.return_value = reply
+        return p
+
+    def test_an_answer_cut_off_at_max_tokens_is_an_error(self):
+        with self.assertRaisesRegex(RuntimeError, "cut off"):
+            self.provider("length", 100)._generate("p", [b"jpeg"], "m", 0.0)
+        p = self.provider("stop", 100)
+        self.assertEqual(p._generate("p", [b"jpeg"], "m", 0.0), '{"ok": true}')
+        sent = p.client.chat.completions.create.call_args.kwargs
+        self.assertEqual(sent["max_tokens"], 100)
+        self.assertEqual(sent["messages"][0]["content"][0]["image_url"]["url"], "data:image/jpeg;base64,anBlZw==")
+
+    def test_no_max_tokens_sent_unless_set(self):
+        p = self.provider("length", None)  # Ollama as MODEL_PROVIDER: as before
+        self.assertEqual(p._generate("p", [], "m", 0.0), '{"ok": true}')
+        self.assertNotIn("max_tokens", p.client.chat.completions.create.call_args.kwargs)
+
+
+PER_DAY_429 = ("ClientError: 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': '* Quota exceeded for metric: "
+               "generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 250, model: gemini-3.8-flash, "
+               "description: Generate content requests per day limit exceeded on Free Tier.\\nPlease retry in 9h2m5.5s.'}}")
+PER_MINUTE_429 = ("ClientError: 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': '* Quota exceeded for metric: "
+                  "generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 10, model: gemini-3.8-flash, "
+                  "description: Generate content requests per minute limit exceeded on Free Tier.\\nPlease retry in 31.2s.'}}")
+
+
+class Quotas(unittest.TestCase):
+    """The Gemini free tier's limits: a per-minute limit is waited out, a used-up day ends the model's day."""
+
+    def setUp(self):
+        self.cache = tempfile.TemporaryDirectory()
+        self.addCleanup(self.cache.cleanup)
+        self.slept, self.logged = [], []
+        for p in (mock.patch.dict(providers._USED_UP, clear=True), mock.patch.object(providers, "CACHE_DIR", Path(self.cache.name)), mock.patch.object(providers.time, "sleep", self.slept.append),
+                  mock.patch.object(providers, "log", self.logged.append)):
+            p.start()
+            self.addCleanup(p.stop)
+
+    def test_the_wait_the_api_asks_for_is_read(self):
+        self.assertAlmostEqual(providers.quota_wait("Please retry in 19h7m33.5s."), 19 * 3600 + 7 * 60 + 33.5)
+        self.assertEqual(providers.quota_wait("Please retry in 42.1s."), 42.1)
+        self.assertEqual(providers.quota_wait("'retryDelay': '31s'"), 31.0)
+        self.assertIsNone(providers.quota_wait("ServerError: 503 UNAVAILABLE."))
+
+    def test_a_per_minute_limit_is_waited_out_on_the_same_model_without_using_a_try(self):
+        class Limited(Busy):
+            def _generate(self, prompt, images, model, temperature):
+                self.asked.append((model, temperature))
+                if len(self.asked) <= 3:
+                    raise RuntimeError(PER_MINUTE_429)
+                return '{"from": "main"}'
+
+        p = Limited(down=set())
+        self.assertEqual(p.generate("q1"), '{"from": "main"}')
+        self.assertEqual(p.asked, [("main", 0.0)] * 4)  # still its first try, at temperature 0
+        self.assertEqual(self.slept, [32.2] * 3)
+        self.assertEqual(p._state("main")["failures"], 0)  # a rate limit is not a busy model
+
+    def test_a_used_up_day_moves_on_at_once_and_skips_the_model_until_it_comes_back(self):
+        class DayOver(Busy):
+            def _generate(self, prompt, images, model, temperature):
+                self.asked.append(model)
+                if model == "main":
+                    raise RuntimeError(PER_DAY_429)
+                return '{"from": "spare"}'
+
+        p = DayOver(down=set())
+        self.assertEqual(p.generate("q1"), '{"from": "spare"}')
+        self.assertEqual(p.asked, ["main", "spare"])  # asked once, not twice
+        self.assertTrue(p.used_up("main"))
+        self.assertAlmostEqual(providers._USED_UP[("test", "main")] - time.time(), 9 * 3600 + 2 * 60 + 5.5, delta=5)
+        p.asked.clear()
+        self.assertEqual(p.generate("q2"), '{"from": "spare"}')
+        self.assertEqual(p.asked, ["spare"])
+        self.assertTrue(any("main: its free quota for today is used up" in m for m in self.logged))
+
+    def test_with_every_model_used_up_a_call_fails_at_once(self):
+        p = Busy(down=set())
+        p.use_up("main", time.time() + 3600)
+        p.use_up("spare", time.time() + 3600)
+        with self.assertRaisesRegex(RuntimeError, "used up"):
+            p.generate("q1")
+        self.assertEqual(p.asked, [])
+
+    def test_a_request_timeout_is_tried_again(self):
+        class Slow408(Busy):
+            def _generate(self, prompt, images, model, temperature):
+                self.asked.append(model)
+                if len(self.asked) == 1:
+                    raise RuntimeError("APIStatusError: Error code: 408 - Request Timeout")
+                return '{"from": "main"}'
+
+        p = Slow408(down=set(), fallback="")
+        self.assertEqual(p.generate("q1"), '{"from": "main"}')
+        self.assertEqual(p.asked, ["main", "main"])
+
+
+class PinModels(unittest.TestCase):
+    """A manifest's models: papers read and checked with Gemma are rebuilt with Gemma, whatever .env says."""
+
+    def setUp(self):
+        for p in (mock.patch.object(providers, "GeminiProvider", FakeGemini), mock.patch.dict(providers._PROVIDERS, clear=True),
+                  mock.patch.object(providers, "_BACKUP", [None]), mock.patch.object(providers, "log"),
+                  mock.patch.dict(os.environ, {"MODEL_PROVIDER": "gemini", "MODEL_ID": "flash", "FALLBACK_MODEL_ID": "spare", "LIGHT_MODEL_ID": "flash"})):
+            p.start()
+            self.addCleanup(p.stop)
+
+    def test_the_manifests_models_replace_the_env(self):
+        self.assertEqual(providers.get_provider().model, "flash")  # built before the pin: forgotten
+        providers.pin_models({"models": {"MODEL_ID": "gemma-4-31b-it", "FALLBACK_MODEL_ID": "gemma-4-26b-a4b-it", "LIGHT_MODEL_ID": "gemma-4-31b-it"}})
+        main = providers.get_provider()
+        self.assertEqual((main.model, main.fallback), ("gemma-4-31b-it", "gemma-4-26b-a4b-it"))
+        self.assertIs(providers.light_provider(), main)
+
+    def test_no_models_key_changes_nothing(self):
+        providers.pin_models({})
+        self.assertEqual(providers.get_provider().model, "flash")
+
+    def test_an_unknown_key_is_refused(self):
+        with self.assertRaisesRegex(ValueError, "unknown keys"):
+            providers.pin_models({"models": {"MODEL": "x"}})
+
+
+class AnsweredBy(unittest.TestCase):
+    """Which model answered: the second reading must be another one."""
+
+    def setUp(self):
+        self.cache = tempfile.TemporaryDirectory()
+        self.addCleanup(self.cache.cleanup)
+        for p in (mock.patch.object(providers, "CACHE_DIR", Path(self.cache.name)), mock.patch.object(providers, "log"),
+                  mock.patch.object(providers.time, "sleep")):
+            p.start()
+            self.addCleanup(p.stop)
+
+    def test_live_then_cached(self):
+        p = Busy(down={"main"})
+        p.generate("q1")
+        self.assertEqual(providers.answered_by(), "spare")
+        Busy(down=set()).generate("q1")  # cached: still the spare's answer
+        self.assertEqual(providers.answered_by(), "spare")
+        Busy(down=set()).generate("q2")
+        self.assertEqual(providers.answered_by(), "main")
 
 
 if __name__ == "__main__":

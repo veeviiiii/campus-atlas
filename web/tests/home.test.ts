@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { HERO_TOPICS_PER_SUBJECT, homeSummary } from "../src/lib/home";
+import { HERO_TOPICS_PER_SUBJECT, homeSummary, readerOf, readersSay } from "../src/lib/home";
 import { entry } from "./fixture";
 
 test("the home page gets a summary of the packs, not the packs", () => {
@@ -28,7 +28,7 @@ test("the home page gets a summary of the packs, not the packs", () => {
   assert.ok(s.hero?.cities.every((c) => Math.abs(c.lat) < 62), "every topic turns past the front of the planet");
   assert.ok(!JSON.stringify(s).includes("He-Ne"), "no question text");
 
-  assert.deepEqual(homeSummary([]), { hero: null, totals: { papers: 0, questions: 0, subjects: 0, repeats: 0, dropped: 0 }, checked: null, audited: null });
+  assert.deepEqual(homeSummary([]), { hero: null, totals: { papers: 0, questions: 0, subjects: 0, repeats: 0, dropped: 0 }, checked: null, audited: null, reading: { say: "An AI model reads", open: false } });
 });
 
 test("the second reader's check is said only once every pack is checked and no proposed fix is waiting", () => {
@@ -41,4 +41,17 @@ test("the second reader's check is said only once every pack is checked and no p
   assert.equal(homeSummary([withAudit(0, 2), entry()]).audited, null); // one pack was never checked
   assert.equal(homeSummary([withAudit(0, 2), withAudit(3, 0)]).audited, null); // three fixes still wait for a person
   assert.deepEqual(homeSummary([withAudit(0, 2), withAudit(0, 0)]).audited, { questions: 10, fixed: 4 });
+});
+
+test("the home page names the models that read the questions, from the packs", () => {
+  const read = (...models: (string | undefined)[]) =>
+    homeSummary(models.map((model) => ({ ...entry(), pack: { ...entry().pack, harness: model ? { model } : undefined } }))).reading;
+  // the site today: every pack read by Gemma 4
+  assert.deepEqual(read("gemma-4-31b-it", "gemma-4-31b-it"), { say: "Gemma 4, an open-weight model, reads", open: true });
+  assert.deepEqual(read("gemma-4-31b-it", "gemini-3.5-flash"), { say: "Gemma 4 (open weights) and Gemini 3.5 Flash read", open: false });
+  assert.deepEqual(read("gemini-3.5-flash"), { say: "Gemini 3.5 Flash, Google's AI model, reads", open: false });
+  assert.deepEqual(read(undefined), { say: "An AI model reads", open: false });
+  assert.deepEqual(readerOf("gemini-3.5-flash-lite"), { name: "Gemini 3.5 Flash-Lite", open: false });
+  assert.deepEqual(readerOf("qwen3-vl"), { name: "qwen3-vl", open: false });
+  assert.equal(readersSay([{ name: "A", open: true }, { name: "B", open: false }, { name: "C", open: false }]), "A (open weights), B and C read");
 });

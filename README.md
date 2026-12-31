@@ -18,8 +18,8 @@ Starting with DAVV, Indore. Pick your course and semester, open a subject, and y
 - **Coming next: a notes exchange.** Share notes or ask for them by topic. Topics are shared across
   departments, so a request reaches anyone studying the same subject, whatever their branch.
 
-Made for freshers first, useful to every year. The papers are read by an open-weight model (Gemma 4)
-inside our own checking pipeline, the **PYQ Trust Harness**; an open-standard **Agent Skill** lets
+Made for freshers first, useful to every year. The papers are read by an AI model (Google's Gemini
+Flash-Lite; the first papers by the open-weight Gemma 4) inside our own checking pipeline, the **PYQ Trust Harness**; an open-standard **Agent Skill** lets
 anyone add a course. Apache-2.0.
 
 > Live site: **https://campus-atlas.vercel.app**
@@ -46,22 +46,33 @@ photos), the pipeline found, without any of this being hard-coded:
   Full run report: [runs/sample/report.md](runs/sample/report.md).
 - Also on the site: Semesters 2, 4, 5 and 7 (2022-23 to 2025-26), from seniors' papers.
 
-## Open-source AI inside
+## The AI inside
 
-- **Gemma 4** (open weights, Apache-2.0) does all the reading and judging: page orientation, header
-  reading, question extraction (LaTeX for maths, markdown for tables), the bleed-through check,
-  grouping questions into units and topics, and judging borderline repeats.
-  We use `gemma-4-31b-it` to read and group the questions and the faster `gemma-4-26b-a4b-it` for
-  the quick checks (orientation, header, bleed-through); each is the other's fallback when the API is
-  overloaded.
+- **Gemini 3.1 Flash-Lite** (Google, free tier of the Gemini API; not open weights) does the reading and
+  judging: page orientation, header reading, question extraction (LaTeX for maths, markdown for tables),
+  the bleed-through check, grouping questions into units and topics, and judging borderline repeats;
+  **Gemini 3.5 Flash-Lite** takes over when it is busy or its free daily quota is used up. We measured
+  them in December 2026 on 15 pages already checked by hand (131 questions): 3 or 4 real misreadings
+  (a symbol or an operator), against none for Gemini 3.5 Flash, whose free tier allows only 20 requests a
+  day. The open Gemma 4 models answered "high demand" errors for days on the free API.
+- **Every page is read twice.** 3.5 Flash-Lite reads each page again, and the two readings are compared
+  question by question (words, digits, symbols, operators and marks; not layout). Where they differ,
+  Gemma 4 on Cloudflare's free plan reads the page a third time, and a question two of the three give
+  word for word is taken. Where all three differ, Gemini 3.5 Flash reads the page and its reading is
+  used; until it can, those questions stay out of the pack. On the hand-checked pages this caught every
+  real misreading of the two readers that was not the same in both.
+- **Gemma 4** (open weights, Apache-2.0) read the first papers on the site, the M.Tech AI&DS semesters,
+  which were then checked by hand; their manifests keep those models, so the packs are rebuilt from
+  the answers that were checked. Each pack names the model that read it (`harness.model`), and so does
+  the home page.
 - **An open embedding model** (`all-MiniLM-L6-v2`, runs locally) finds repeated questions.
 - **No proprietary API needed:** set `MODEL_PROVIDER=openai_compatible` and the same pipeline runs on
-  Ollama on your laptop, or on a DigitalOcean GPU Droplet.
+  an open model with Ollama on your laptop, or on a DigitalOcean GPU Droplet.
 - The website never calls a model: it reads one JSON file per college.
 - **One check with a closed model, said openly.** In November 2026 a second reader (Claude) compared
   all 859 questions with the public, blacked-out photos of their 107 pages. It changed nothing itself:
   its 34 proposed fixes sit in `corrections.yaml` next to each manifest and are applied only once a
-  person has looked at the page and confirmed them. The pipeline still runs on open weights alone.
+  person has looked at the page and confirmed them.
 
 ## The PYQ Trust Harness
 
@@ -134,7 +145,9 @@ schema and common problems (rotated pages, bleed-through, old syllabus, API erro
 
 - **Free for every student.** No subscription between a student and their own university's papers.
 - **Colleges can run it on their own servers**, on open weights, with nothing leaving campus.
-- **Student papers never need to go to a closed AI company.**
+- **No closed AI company is required.** We send our page photos (names and roll numbers already blacked
+  out, the same photos the site shows) to Google's free Gemini API because it reads them most accurately
+  of what we could use for free; every step also runs on open weights.
 - **Anyone can add their college** by pull request, and every number on the map can be traced back to a
   photo of the original page.
 

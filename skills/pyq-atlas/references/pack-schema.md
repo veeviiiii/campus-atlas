@@ -47,6 +47,15 @@ One pack holds every year of one course-semester.
   "unsure": [{"subject": "...", "page_ref": "...", "step": "...", "error": "...", "raw": "..."}],
   "stats": {"papers": 21, "questions": 0, "repeats": 0, "dropped_bleed_through": 0},
   "harness": {"model": "...", "fallback_model": "...", "light_model": "...", "embedding_model": "...",
+              "backup_model": "...",          // only when BACKUP_MODEL_ID was set: asked when both Gemini models refused
+              "second_reading": {             // only when pages were read twice (SECOND_READER_ID)
+                "readers": ["..."], "tiebreaker": ["..."], "arbiter": ["..."], "pages": 0, "agreed": 0,
+                "voted": 0,                   // pages the third reading decided: two of three gave each open question the same
+                "settled": 0,                 // pages the arbiter read
+                "unsettled": 0,               // their questions are in unsure (step "second-read") until a later run settles them
+                "read_once": 0,               // no second reader could be asked
+                "questions_voted": 0,         // questions taken because two of three readings gave them the same
+                "marks_from_one_reader": 0},  // texts matched; only one reading gave the marks
               "dropped_bleed_through": [...], "manifest_disagreements": [...], "repeat_judgements": [...],
               // only with a corrections.yaml next to the manifest (see manifest.md):
               "corrections": [{"id": "...", "subject": "...", "page_ref": "...", "fields": ["marks"], "drop": false, "why": "..."}],

@@ -112,7 +112,8 @@ def workers_wanted() -> int:
 
 
 def provider() -> providers.Provider:
-    return providers.get_provider(os.environ.get("DESK_MODEL_ID", ""))
+    # Never the backup (BACKUP_MODEL_ID): its free daily allowance is kept for building packs.
+    return providers.get_provider(os.environ.get("DESK_MODEL_ID", ""), backup=False)
 
 
 def read_image(img: Image.Image, prov: providers.Provider) -> dict:
